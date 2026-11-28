@@ -101,7 +101,10 @@ To publish an update:
 npm run release -- 1.1.1 "What changed"
 ```
 
-This sets the version, commits and pushes, builds the installer, and uploads it with `latest.yml` to a new GitHub Release.
+This sets the version, commits and pushes, builds the installer once, and uploads it to a draft GitHub Release. Each upload is retried on a slow connection. `latest.yml` (what the apps read) goes up last, and only then is the release published, so installed apps never see a half-uploaded update.
+
+- If an upload still fails, run the same command again (`npm run release -- 1.1.1`): it resumes with the installer already built.
+- Add `--dry` to see every step without changing anything.
 
 ## Where the data lives
 
