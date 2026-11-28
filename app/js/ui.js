@@ -101,6 +101,38 @@
   }
   function DateInp({ value, onChange, max }) { return html`<input type="date" class="inp num" value=${value} max=${max} onChange=${(e) => onChange(e.target.value)} />`; }
 
+  /* Period filter for list screens: Today / 7 days / This month / All / Custom (from–to date).
+     The last choice is remembered for each list on this PC (localStorage), so it opens the way it was left. */
+  function usePeriod(key, def = 'month') {
+    const ls = 'pm.period.' + key;
+    const [v, setV] = useState(() => {
+      try { const o = JSON.parse(localStorage.getItem(ls) || 'null'); if (o && o.period) return o; } catch (e) { /* ignore */ }
+      return { period: def, cFrom: '', cTo: '' };
+    });
+    const set = (patch) => setV((old) => { const n = { ...old, ...patch }; try { localStorage.setItem(ls, JSON.stringify(n)); } catch (e) { /* ignore */ } return n; });
+    let from, to;
+    if (v.period === 'custom') { from = v.cFrom || '0000-01-01'; to = v.cTo || '9999-12-31'; } else [from, to] = Util.range(v.period);
+    return { period: v.period, cFrom: v.cFrom, cTo: v.cTo, from, to, set };
+  }
+  function PeriodFilter({ p }) {
+    const pick = (period) => {
+      if (period !== 'custom') return p.set({ period });
+      // Custom starts from the range on screen, so the dates only need a small change
+      const today = Store.today(); const [a, b] = p.period === 'all' ? Util.range('month') : [p.from, p.to];
+      p.set({ period, cFrom: p.cFrom || a, cTo: p.cTo || (b > today ? today : b) });
+    };
+    return html`<${Seg} value=${p.period} onChange=${pick} options=${[...Util.periodOptions(), { value: 'custom', label: t('Custom') }]} />
+      ${p.period === 'custom' && html`<span class="range"><span class="muted">${t('From')}</span><${DateInp} value=${p.cFrom} onChange=${(x) => p.set({ cFrom: x })} />
+        <span class="muted">${t('To')}</span><${DateInp} value=${p.cTo} onChange=${(x) => p.set({ cTo: x })} /></span>`}`;
+  }
+  /* Bill number range (e.g. #120 to #135) for tallying a run of bills */
+  function NoRange({ from, to, onChange, label }) {
+    return html`<span class="range"><span class="muted">${label || t('Bill no.')}</span>
+      <input class="inp num no-inp" type="number" min="1" placeholder=${t('From')} value=${from} onInput=${(e) => onChange(e.target.value, to)} />
+      <span class="muted">–</span><input class="inp num no-inp" type="number" min="1" placeholder=${t('To')} value=${to} onInput=${(e) => onChange(from, e.target.value)} /></span>`;
+  }
+  const inNoRange = (no, a, b) => (a === '' || +no >= +a) && (b === '' || +no <= +b);
+
   /* ---------- pickers ---------- */
   function PartyPicker({ kind, value, onChange, onNew, autoFocus }) {
     const s = useStore();
@@ -229,5 +261,5 @@
     </${Modal}>`;
   }
 
-  window.UI = { html, useState, useEffect, useMemo, useRef, useStore, Ico, Num, Qty, D, Btn, Field, Badge, Side, toast, confirmBox, ask, Toasts, Dialogs, Modal, Page, Card, Kpi, Empty, Table, Seg, Search, DateInp, PartyPicker, ItemSelect, MethodSelect, NameFields, PaymentFields, emptyPayment, paymentValid, PrintPreview, FitFrame };
+  window.UI = { html, useState, useEffect, useMemo, useRef, useStore, Ico, Num, Qty, D, Btn, Field, Badge, Side, toast, confirmBox, ask, Toasts, Dialogs, Modal, Page, Card, Kpi, Empty, Table, Seg, Search, DateInp, usePeriod, PeriodFilter, NoRange, inNoRange, PartyPicker, ItemSelect, MethodSelect, NameFields, PaymentFields, emptyPayment, paymentValid, PrintPreview, FitFrame };
 })();

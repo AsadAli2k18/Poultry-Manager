@@ -115,6 +115,8 @@ textarea.inp{padding:8px 11px}
 .search{position:relative;flex:1;min-width:200px}.search i{position:absolute;inset-inline-start:11px;top:50%;transform:translateY(-50%);color:var(--tx3)}.search .inp{padding-inline-start:34px}
 .filters{display:flex;gap:10px;align-items:center;padding:10px 14px;border-bottom:1px solid var(--bd);flex-wrap:wrap}
 .filters .inp[type=date]{width:auto}
+.filters .range{display:inline-flex;align-items:center;gap:6px}
+.filters .no-inp{width:92px}
 .quick{display:flex;gap:6px;align-items:end;flex-wrap:wrap;padding-bottom:10px}
 .inline2{display:flex;gap:8px}.inline3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px}
 

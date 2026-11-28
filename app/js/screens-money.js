@@ -1,7 +1,7 @@
 /* Recoveries (money in), vendor payments (money out), expenses. */
 (function () {
   'use strict';
-  const { html, useState, useStore, Ico, Num, D, Btn, Field, Badge, Side, toast, confirmBox, ask, Modal, Page, Card, Table, Seg, Search, DateInp, PartyPicker, MethodSelect, PaymentFields, emptyPayment, paymentValid, PrintPreview, Kpi } = UI;
+  const { html, useState, useStore, Ico, Num, D, Btn, Field, Badge, Side, toast, confirmBox, ask, Modal, Page, Card, Table, Seg, Search, DateInp, usePeriod, PeriodFilter, NoRange, inNoRange, PartyPicker, MethodSelect, PaymentFields, emptyPayment, paymentValid, PrintPreview, Kpi } = UI;
   const { t, tf, nm, money } = I18N;
   const nav = (...a) => App.nav(...a);
   const META = {
@@ -21,9 +21,10 @@
 
   function PayList({ dir }) {
     const s = useStore(); const M = META[dir];
-    const [q, setQ] = useState(''); const [period, setPeriod] = useState('month'); const [m, setM] = useState('');
-    const [from, to] = Util.range(period);
-    const rows = s.payments.filter((p) => p.dir === dir && p.date >= from && p.date <= to && (!m || p.method === m))
+    const [q, setQ] = useState(''); const [m, setM] = useState('');
+    const per = usePeriod(M.route); const { from, to } = per;
+    const [noA, setNoA] = useState(''); const [noB, setNoB] = useState('');
+    const rows = s.payments.filter((p) => p.dir === dir && p.date >= from && p.date <= to && (!m || p.method === m) && inNoRange(p.no, noA, noB))
       .filter((p) => { const pt = Store.partyOf(p.partyId); return Util.matches(q, pt && pt.name_ur, pt && pt.name_en, p.ref, p.handledBy, p.onBehalf, p.no); })
       .sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time));
     const act = rows.filter(Store.active); const tot = act.reduce((a, p) => a + p.amount, 0);
@@ -33,7 +34,8 @@
         ${Object.keys(byM).map((k) => html`<${Kpi} icon=${Store.method(k).cash ? 'cash' : 'phone'} tone="teal" label=${nm(Store.method(k))} value=${money(byM[k])} />`)}</div>
       <${Card} pad=${false}>
         <div class="filters"><${Search} value=${q} onInput=${setQ} placeholder=${t('Search name, TID or person')} />
-          <${Seg} value=${period} onChange=${setPeriod} options=${Util.periodOptions()} />
+          <${PeriodFilter} p=${per} />
+          <${NoRange} label=${t('No.')} from=${noA} to=${noB} onChange=${(a, b) => { setNoA(a); setNoB(b); }} />
           <select class="inp w-auto" value=${m} onChange=${(e) => setM(e.target.value)}><option value="">${t('All methods')}</option>${s.methods.map((x) => html`<option value=${x.id}>${nm(x)}</option>`)}</select></div>
         <${Table} limit=${60} rows=${rows} onRow=${(p) => App.openPayment(p.id)} rowCls=${(p) => (p.status === 'cancelled' ? 'row-cancel' : '')} columns=${payCols(true)}
           foot=${['', '', t('Total'), '', '', '', html`<b><${Num} v=${tot} /></b>`, '']} />
@@ -129,9 +131,9 @@
   /* ---------------- expenses ---------------- */
   function Expenses() {
     const s = useStore();
-    const [period, setPeriod] = useState('month'); const [cat, setCat] = useState(''); const [q, setQ] = useState('');
+    const [cat, setCat] = useState(''); const [q, setQ] = useState('');
     const [form, setForm] = useState(null);
-    const [from, to] = Util.range(period);
+    const per = usePeriod('expenses'); const { from, to } = per;
     const tot = (a, b) => s.expenses.filter((e) => Store.active(e) && e.date >= a && e.date <= b).reduce((x, e) => x + e.amount, 0);
     const [d1] = Util.range('today'); const [m1, m2] = Util.range('month'); const [y1, y2] = Util.range('year');
     const rows = s.expenses.filter((e) => e.date >= from && e.date <= to && (!cat || e.categoryId === cat) && Util.matches(q, e.desc)).sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time));
@@ -145,7 +147,7 @@
       <div class="kpis"><${Kpi} icon="calendar-day" label=${t('Today')} value=${money(tot(d1, d1))} /><${Kpi} icon="calendar-month" tone="teal" label=${t('This month')} value=${money(tot(m1, m2))} /><${Kpi} icon="calendar3" tone="yellow" label=${t('This year')} value=${money(tot(y1, y2))} /></div>
       <div class="grid-side">
         <${Card} pad=${false}>
-          <div class="filters"><${Search} value=${q} onInput=${setQ} /><${Seg} value=${period} onChange=${setPeriod} options=${Util.periodOptions()} />
+          <div class="filters"><${Search} value=${q} onInput=${setQ} /><${PeriodFilter} p=${per} />
             <select class="inp w-auto" value=${cat} onChange=${(e) => setCat(e.target.value)}><option value="">${t('All categories')}</option>${s.categories.map((c) => html`<option value=${c.id}>${nm(c)}</option>`)}</select></div>
           <${Table} limit=${60} rows=${rows} rowCls=${(e) => (e.status === 'cancelled' ? 'row-cancel' : '')} columns=${[
             { label: t('Date'), render: (e) => html`<${D} v=${e.date} />` }, { label: t('Category'), render: (e) => html`<span class="badge badge-brand">${nm(Store.category(e.categoryId))}</span>` },

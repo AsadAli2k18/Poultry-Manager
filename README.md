@@ -11,7 +11,7 @@ Urdu first, with English one click away · Works with no internet · Windows 10 
 ![Electron](https://img.shields.io/badge/Electron-33-47848F?logo=electron&logoColor=white)
 ![SQLite](https://img.shields.io/badge/SQLite-local%20database-003B57?logo=sqlite&logoColor=white)
 ![Windows](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D6?logo=windows&logoColor=white)
-![Tests](https://img.shields.io/badge/end--to--end%20checks-120%20passing-2EA043)
+![Tests](https://img.shields.io/badge/end--to--end%20checks-142%20passing-2EA043)
 ![Version](https://img.shields.io/badge/version-1.0.0-4F46E5)
 
 [**⬇ Download the Windows installer**](https://github.com/AsadAli2k18/Poultry-Manager/releases/latest)
@@ -38,7 +38,7 @@ A poultry shop runs on a register (کھاتہ): live birds and meat come in from
 | 🎨 **Print designer** | A4 / A5 / A6 and thermal layouts, header, columns, fonts, bill numbers, footer, live preview at actual size, Save as PDF |
 | 🪪 **ID card (CNIC)** | Optional Pakistani CNIC details and card photos on each customer, with format, duplicate and expiry checks |
 | ☝️ **Fingerprint lookup** | Optional SecuGen scanner. Place an enrolled finger and the customer appears, or is filled into the open bill |
-| 📊 **Reports** | Daily and period summary, sales, stock movement, profit, receivables and payables, expenses |
+| 📊 **Reports** | Daily and period summary, sales, stock movement, mortality and stock losses at cost, profit, receivables and payables, expenses |
 | 🗂️ **Tabs** | Several bills and ledgers open side by side; a half-typed bill survives switching tabs |
 | 💾 **Backups** | Scheduled and verified SQLite backups, USB copy, one-click restore with a safety copy first |
 | 🔒 **Safe by design** | Nothing is ever deleted: cancellations reverse stock and balances and stay in the activity log |
@@ -132,7 +132,7 @@ Nothing is ever deleted. Every change is kept in the activity log.
 npm install            # Electron, SQLite (rebuilt for Electron automatically), build tools
 npm run secugen -- "<FDx_SDK_Pro_Windows_….zip>"   # once: copies SecuGen's DLLs (not kept in git)
 npm start              # run the app
-npm test               # 120 end-to-end checks of the real app on a throwaway data folder
+npm test               # 142 end-to-end checks of the real app on a throwaway data folder
 npm run screenshots    # refresh docs/screenshots from the sample shop
 npm run dist           # build dist/PoultryManager-Setup-<version>.exe
 npm run release -- 1.1.1 "notes"   # publish an update to every installed app
@@ -151,7 +151,7 @@ npm run release -- 1.1.1 "notes"   # publish an update to every installed app
 | `app/js/print.js` | Bills, receipts and reports for paper and thermal printers |
 | `app/js/bio.js` | CNIC and fingerprint screens |
 | `app/` | Front end: Preact + htm with no build step. Libraries and the Urdu font are bundled in `app/vendor/`. |
-| `tools/selftest/` | The `npm test` scripts (flows, restore, thermal, tabs and drafts, fingerprint) |
+| `tools/selftest/` | The `npm test` scripts (flows, restore, thermal, tabs and drafts, fingerprint, filters and losses) |
 | `docs/` | Requirements (`SRS-v2.md`), build plan, fingerprint design |
 
 ---

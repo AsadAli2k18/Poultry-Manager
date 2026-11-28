@@ -487,6 +487,28 @@
     return { rows, totals: { prev: sum('prev'), add: sum('add'), paid: sum('paid'), closing: sum('closing') } };
   }
 
+  /* Stock corrections in a period (mortality, weight loss…), valued at the item's average cost.
+     Shown in reports only: a loss is never turned into an expense automatically. */
+  const ADJ_REASONS = ['Mortality', 'Weight loss', 'Count correction', 'Damaged / spoiled'];
+  function stockLosses(from, to) {
+    const rows = S.adjustments.filter((a) => active(a) && inRange(a, from, to)).map((a) => {
+      const c = avgCost(a.itemId);
+      const group = ADJ_REASONS.includes(a.reason) ? a.reason : a.reason === 'Weight loss / mortality' ? 'Mortality' : 'Other';
+      return { a, item: item(a.itemId), group, qty: +a.qty, value: c == null ? null : round(-a.qty * c) };
+    }).sort((x, y) => (y.a.date + y.a.time).localeCompare(x.a.date + x.a.time));
+    const by = {};
+    rows.forEach((r) => { const g = (by[r.group] = by[r.group] || { group: r.group, qty: 0, value: 0, count: 0, costMissing: false }); g.qty = r2(g.qty + r.qty); g.count++; if (r.value == null) g.costMissing = true; else g.value += r.value; });
+    const groups = [...ADJ_REASONS, 'Other'].filter((g) => by[g]).map((g) => by[g]);
+    const lossRows = rows.filter((r) => r.qty < 0);
+    return {
+      rows, groups,
+      lossQty: r2(-lossRows.reduce((s, r) => s + r.qty, 0)),
+      lossValue: lossRows.reduce((s, r) => s + (r.value || 0), 0),
+      mortalityQty: r2(-rows.filter((r) => r.group === 'Mortality' && r.qty < 0).reduce((s, r) => s + r.qty, 0)),
+      costMissing: lossRows.some((r) => r.value == null),
+    };
+  }
+
   /* ---------- actions ---------- */
   function audit(action, ref, detail) {
     const e = { id: uid() + uid(), at: today() + ' ' + nowTime(), action, ref, detail };
@@ -709,7 +731,7 @@
     desktop: DESK, get info() { return INFO; },
     today, nowTime, addDays, dow, lineTotal, uid, photoSrc,
     item, party, partyOf, method, category, total, active, docParty,
-    stockOf, stockCard, avgCost, balance, ledger, billBalance, docStatus, summary, creditList,
+    stockOf, stockCard, avgCost, balance, ledger, billBalance, docStatus, summary, creditList, stockLosses,
     ...A,
   };
 })();

@@ -1,7 +1,7 @@
 /* Sale invoices and stock receipts: list, new/correct form, view. kind = 'customer' (sale) | 'vendor' (stock receipt) */
 (function () {
   'use strict';
-  const { html, useState, useMemo, useStore, Ico, Num, Qty, D, Btn, Field, Badge, toast, confirmBox, ask, Page, Card, Table, Seg, Search, DateInp, PartyPicker, ItemSelect, PaymentFields, emptyPayment, paymentValid, PrintPreview, Kpi } = UI;
+  const { html, useState, useMemo, useStore, Ico, Num, Qty, D, Btn, Field, Badge, toast, confirmBox, ask, Page, Card, Table, Seg, Search, DateInp, usePeriod, PeriodFilter, NoRange, inNoRange, PartyPicker, ItemSelect, PaymentFields, emptyPayment, paymentValid, PrintPreview, Kpi } = UI;
   const { t, tf, nm, money, qty } = I18N;
   const nav = (...a) => App.nav(...a);
   const META = {
@@ -12,10 +12,11 @@
   /* ---------------- list ---------------- */
   function DocList({ kind }) {
     const s = useStore(); const M = META[kind];
-    const [q, setQ] = useState(''); const [period, setPeriod] = useState('month'); const [st, setSt] = useState('');
-    const [from, to] = Util.range(period);
+    const [q, setQ] = useState(''); const [st, setSt] = useState('');
+    const per = usePeriod(M.route); const { from, to } = per;
+    const [noA, setNoA] = useState(''); const [noB, setNoB] = useState('');
     const docs = (kind === 'customer' ? s.invoices : s.receipts);
-    const rows = docs.filter((d) => d.date >= from && d.date <= to).map((d) => ({ d, p: Store.party(kind, Store.docParty(d)), x: Store.docStatus(kind, d) }))
+    const rows = docs.filter((d) => d.date >= from && d.date <= to && inNoRange(d.no, noA, noB)).map((d) => ({ d, p: Store.party(kind, Store.docParty(d)), x: Store.docStatus(kind, d) }))
       .filter((r) => Util.matches(q, r.p && r.p.name_ur, r.p && r.p.name_en, r.d.no, r.d.vendorBillNo))
       .filter((r) => !st || r.x.status === st)
       .sort((a, b) => (b.d.date + b.d.time).localeCompare(a.d.date + a.d.time) || b.d.no - a.d.no);
@@ -33,7 +34,8 @@
       <${Drafts} kind=${kind} />
       <${Card} pad=${false}>
         <div class="filters"><${Search} value=${q} onInput=${setQ} placeholder=${t(kind === 'customer' ? 'Search customer or bill no.' : 'Search vendor or bill no.')} />
-          <${Seg} value=${period} onChange=${setPeriod} options=${Util.periodOptions()} />
+          <${PeriodFilter} p=${per} />
+          <${NoRange} from=${noA} to=${noB} onChange=${(a, b) => { setNoA(a); setNoB(b); }} />
           <select class="inp w-auto" value=${st} onChange=${(e) => setSt(e.target.value)}><option value="">${t('All statuses')}</option>
             ${['paid', 'partial', 'unpaid', 'cancelled'].concat(kind === 'vendor' ? ['farm'] : []).map((x) => html`<option value=${x}>${t({ paid: 'Paid', partial: 'Partially paid', unpaid: 'Unpaid', cancelled: 'Cancelled', farm: 'Own farm' }[x])}</option>`)}</select></div>
         <${Table} limit=${60} onRow=${(r) => nav(M.route + '-view', { id: r.d.id })} rowCls=${(r) => (r.d.status === 'cancelled' ? 'row-cancel' : '')}
@@ -42,11 +44,12 @@
             { label: t('Date'), render: (r) => html`<${D} v=${r.d.date} /> <small class="muted num">${r.d.time}</small>` },
             { label: t(M.partyLabel), render: (r) => html`<b>${nm(r.p)}</b>${r.d.vendorBillNo ? html`<div class="muted small">${t("Vendor's bill no.")}: <span class="num">${r.d.vendorBillNo}</span></div>` : ''}` },
             { label: t('Items'), render: (r) => html`<span class="small">${Util.linesText(r.d.lines)}</span>` },
+            { label: t('Rate'), num: true, render: (r) => html`<span class="num">${r.d.lines.filter((l) => +l.rate > 0).map((l) => money(l.rate)).join(I18N.lang === 'ur' ? '، ' : ', ')}</span>` },
             { label: t('Total'), num: true, render: (r) => html`<${Num} v=${Store.total(r.d)} />` },
             { label: t('Paid'), num: true, render: (r) => html`<${Num} v=${r.x.paid} />` },
             { label: t('Remaining'), num: true, render: (r) => html`<${Num} v=${r.x.due} cls=${r.x.due ? 'tx-red' : ''} />` },
             { label: t('Status'), render: (r) => html`<${Badge} s=${r.x.status} />` },
-          ]} rows=${rows} foot=${['', '', t('Total'), qty(tq) + ' kg', html`<${Num} v=${tt} />`, '', html`<${Num} v=${tdue} />`, '']} />
+          ]} rows=${rows} foot=${['', '', t('Total'), qty(tq) + ' kg', '', html`<${Num} v=${tt} />`, '', html`<${Num} v=${tdue} />`, '']} />
       </${Card}></${Page}>`;
   }
 

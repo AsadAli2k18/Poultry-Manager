@@ -251,4 +251,9 @@ window.I18N_UR = {
   'Delete': 'ختم کریں', 'Not chosen': 'منتخب نہیں',
   'Saved': 'محفوظ کیا',
   'Continue': 'جاری رکھیں',
+  'Bill no.': 'بل نمبر', 'Entries': 'اندراجات', 'By reason': 'وجہ کے لحاظ سے', 'Loss at cost': 'لاگت پر نقصان',
+  'Mortality & corrections': 'مرغی مرنا اور اسٹاک درستگی', 'Mortality & Stock Corrections': 'مرغی مرنا اور اسٹاک درستگی',
+  'Stock losses (not in expenses)': 'اسٹاک کا نقصان (اخراجات میں شامل نہیں)', 'All stock losses': 'اسٹاک کا کل نقصان',
+  'At average purchase cost': 'اوسط خرید لاگت پر', 'Net profit above does not subtract these losses.': 'اوپر والے خالص منافع میں یہ نقصان نہیں کاٹا گیا۔',
+  'These losses are not added to expenses. Net profit in the summary does not subtract them.': 'یہ نقصان اخراجات میں شامل نہیں کیا جاتا۔ خلاصے کے خالص منافع میں یہ نہیں کاٹا جاتا۔',
 };

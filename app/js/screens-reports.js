@@ -7,6 +7,7 @@
   const TABS = [
     { value: 'summary', label: 'Summary', icon: 'speedometer2' }, { value: 'credit', label: 'Daily credit list', icon: 'people' },
     { value: 'payable', label: 'Daily payable list', icon: 'shop' }, { value: 'stock', label: 'Stock summary', icon: 'box-seam' },
+    { value: 'losses', label: 'Mortality & corrections', icon: 'heartbreak' },
     { value: 'recv', label: 'Receivables', icon: 'arrow-down-left-circle' }, { value: 'pay', label: 'Payables', icon: 'arrow-up-right-circle' },
   ];
 
@@ -23,6 +24,7 @@
     if (tab === 'summary') [body, rep] = summaryView(from, to, periodText);
     else if (tab === 'credit' || tab === 'payable') [body, rep] = creditView(tab === 'credit' ? 'customer' : 'vendor', from, to, periodText);
     else if (tab === 'stock') [body, rep] = stockView(from, to, periodText);
+    else if (tab === 'losses') [body, rep] = lossesView(from, to, periodText);
     else [body, rep] = balancesView(tab === 'recv' ? 'customer' : 'vendor', to);
     const noPeriod = tab === 'recv' || tab === 'pay';
     return html`<${Page} title=${t('Reports')} icon="bar-chart-line" actions=${html`<${Btn} kind="primary" size="lg" icon="printer" onClick=${() => setPreview(rep)}>${t('Print report')}</${Btn}>`}>
@@ -41,7 +43,7 @@
   }
 
   function summaryView(from, to, periodText) {
-    const r = Store.summary(from, to);
+    const r = Store.summary(from, to); const L = Store.stockLosses(from, to);
     const k = (label, v, icon, tone) => html`<${Kpi} icon=${icon} tone=${tone} label=${t(label)} value=${money(v)} />`;
     const body = html`<div class="kpis kpis-6">
         ${k('Sales', r.sales, 'receipt', 'brand')}${k('Recoveries', r.recov, 'cash-coin', 'green')}${k('Stock purchases', r.purchases, 'truck', 'teal')}
@@ -58,6 +60,10 @@
             ${row('Paid to vendors', -r.paidOut)}${Object.keys(r.paidByMethod).map((m) => row('  · ' + nm(Store.method(m)), -r.paidByMethod[m], true))}
             ${row('Expenses', -r.expTotal)}${Object.keys(r.byCat).map((c) => row('  · ' + nm(Store.category(c)), -r.byCat[c], true))}
             <div class="kv strong"><span>${t('Cash in hand change')}</span><b class="num">${money(r.cashIn - r.cashOut)}</b></div></${Card}>
+          ${L.rows.length > 0 && html`<${Card} title=${t('Stock losses (not in expenses)')}>
+            ${L.groups.map((g) => html`<div class="kv"><span>${t(g.group)} <small class="muted num">${qty(-g.qty)} kg</small></span><span class="num tx-debit">${money(g.value)}</span></div>`)}
+            <div class="kv strong"><span>${t('Loss at cost')} <small class="muted num">${qty(L.lossQty)} kg</small></span><b class="num tx-debit">${money(L.lossValue)}</b></div>
+            <div class="muted small">${t('Net profit above does not subtract these losses.')}</div></${Card}>`}
           <${Card} title=${t('Outstanding at period end')}>
             <div class="kv"><span>${t('Total receivable')}</span><b class="num tx-credit">${money(r.receivable)}</b></div>
             <div class="kv"><span>${t('Total payable')}</span><b class="num tx-debit">${money(r.payable)}</b></div></${Card}>
@@ -70,6 +76,7 @@
           rows: r.items.filter((i) => i.recv || i.sold).map((i) => [Print.esc(nm(i.item)), qty(i.recv), qty(i.sold), money(i.soldAmt), i.costKnown ? money(i.profit) : '—']) },
         { title: 'Money in and out', columns: [{ label: 'Details' }, { label: 'Amount', num: true }],
           rows: [[t('Recoveries'), money(r.recov)], [t('Stock purchases'), money(r.purchases)], [t('Paid to vendors'), money(r.paidOut)]].concat(Object.keys(r.byCat).map((c) => [t('Expenses') + ' — ' + Print.esc(nm(Store.category(c))), money(r.byCat[c])]))
+            .concat(L.rows.length ? [[t('Stock losses (not in expenses)') + ' — ' + qty(L.lossQty) + ' kg', money(L.lossValue)]] : [])
             .concat([[t('Total receivable'), money(r.receivable)], [t('Total payable'), money(r.payable)]]) },
       ],
     };
@@ -99,6 +106,36 @@
       { label: t('Received'), num: true, render: (i) => html`<span class="num tx-credit">${qty(i.recv)}</span>` }, { label: t('Sold'), num: true, render: (i) => html`<span class="num tx-debit">${qty(i.sold)}</span>` },
       { label: t('Corrections'), num: true, render: (i) => html`<span class="num">${qty(i.adj)}</span>` }, { label: t('Closing'), num: true, render: (i) => html`<b class="num">${qty(i.closing)}</b>` }]} /></${Card}>`;
     const rep = { title: 'Stock Summary', subtitle: periodText + ' (kg)', sections: [{ columns: cols.map((c, i) => ({ label: c, num: i > 0 })), rows: r.items.map((i) => [Print.esc(nm(i.item)), qty(i.opening), qty(i.recv), qty(i.sold), qty(i.adj), qty(i.closing)]) }] };
+    return [body, rep];
+  }
+  function lossesView(from, to, periodText) {
+    const L = Store.stockLosses(from, to);
+    const reason = (r) => (r.group === 'Other' ? (r.a.reason && r.a.reason !== 'Other' ? r.a.reason : t('Other')) : t(r.group));
+    const val = (v) => (v == null ? html`<span class="muted small">${t('no cost')}</span>` : html`<${Num} v=${v} />`);
+    const body = html`<div class="kpis">
+        <${Kpi} icon="heartbreak" tone="red" label=${t('Mortality')} value=${qty(L.mortalityQty) + ' kg'} />
+        <${Kpi} icon="box-arrow-down" tone="yellow" label=${t('All stock losses')} value=${qty(L.lossQty) + ' kg'} />
+        <${Kpi} icon="cash-stack" tone="red" label=${t('Loss at cost')} value=${money(L.lossValue)} sub=${L.costMissing ? t('Partial — some items have no cost') : t('At average purchase cost')} />
+        <${Kpi} icon="list-check" label=${t('Entries')} value=${L.rows.length} /></div>
+      <div class="alert alert-yellow"><${Ico} n="info-circle" /> ${t('These losses are not added to expenses. Net profit in the summary does not subtract them.')}</div>
+      <div class="grid-2 gap">
+        <${Card} title=${t('By reason')} pad=${false}><${Table} rows=${L.groups} empty=${t('Nothing for this period')} columns=${[
+          { label: t('Reason'), render: (g) => html`<b>${t(g.group)}</b>` }, { label: t('Entries'), num: true, render: (g) => html`<span class="num">${g.count}</span>` },
+          { label: t('Quantity'), num: true, render: (g) => html`<b class=${'num ' + (g.qty < 0 ? 'tx-red' : 'tx-credit')}>${qty(g.qty)}</b>` },
+          { label: t('Loss at cost'), num: true, render: (g) => html`<${Num} v=${g.value} />` }]} /></${Card}>
+        <${Card} title=${t('Entries')} pad=${false}><${Table} limit=${100} rows=${L.rows} onRow=${(r) => nav('stock-item', { id: r.a.itemId })} empty=${t('Nothing for this period')} columns=${[
+          { label: t('Date'), render: (r) => html`<span class="num">${dmy(r.a.date)}</span> <small class="muted num">${r.a.time}</small>` }, { label: t('Item'), render: (r) => nm(r.item) },
+          { label: t('Reason'), render: reason },
+          { label: t('Quantity'), num: true, render: (r) => html`<b class=${'num ' + (r.qty < 0 ? 'tx-red' : 'tx-credit')}>${r.qty > 0 ? '+' : ''}${qty(r.qty)}</b>` },
+          { label: t('Loss at cost'), num: true, render: (r) => val(r.value) }]} /></${Card}></div>`;
+    const rep = { title: 'Mortality & Stock Corrections', subtitle: periodText,
+      kpis: [{ k: 'Mortality', v: qty(L.mortalityQty) + ' kg' }, { k: 'All stock losses', v: qty(L.lossQty) + ' kg' }, { k: 'Loss at cost', v: money(L.lossValue) }],
+      sections: [
+        { title: 'By reason', columns: [{ label: 'Reason' }, { label: 'Entries', num: true }, { label: 'Quantity', num: true }, { label: 'Loss at cost', num: true }],
+          rows: L.groups.map((g) => [t(g.group), g.count, qty(g.qty), money(g.value)]), foot: [t('Total'), L.rows.length, qty(L.groups.reduce((x, g) => x + g.qty, 0)), money(L.groups.reduce((x, g) => x + g.value, 0))] },
+        { title: 'Entries', columns: [{ label: 'Date' }, { label: 'Item' }, { label: 'Reason' }, { label: 'Quantity', num: true }, { label: 'Loss at cost', num: true }],
+          rows: L.rows.map((r) => [dmy(r.a.date), Print.esc(nm(r.item)), Print.esc(reason(r)), qty(r.qty), r.value == null ? '—' : money(r.value)]) },
+      ] };
     return [body, rep];
   }
   function balancesView(kind, to) {
