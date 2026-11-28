@@ -256,4 +256,9 @@ window.I18N_UR = {
   'Stock losses (not in expenses)': 'اسٹاک کا نقصان (اخراجات میں شامل نہیں)', 'All stock losses': 'اسٹاک کا کل نقصان',
   'At average purchase cost': 'اوسط خرید لاگت پر', 'Net profit above does not subtract these losses.': 'اوپر والے خالص منافع میں یہ نقصان نہیں کاٹا گیا۔',
   'These losses are not added to expenses. Net profit in the summary does not subtract them.': 'یہ نقصان اخراجات میں شامل نہیں کیا جاتا۔ خلاصے کے خالص منافع میں یہ نہیں کاٹا جاتا۔',
+  'How profit is worked out': 'منافع کا حساب', 'Cost of goods sold': 'فروخت شدہ مال کی لاگت', 'Stock losses': 'اسٹاک کا نقصان',
+  'Stock losses (mortality, weight loss…)': 'اسٹاک کا نقصان (مرغی مرنا، وزن میں کمی…)', 'Sales of items with a cost': 'لاگت والی اشیاء کی فروخت',
+  'Cost = average purchase rate of the stock on hand on the day of each sale.': 'لاگت = ہر فروخت کے دن موجود اسٹاک کا اوسط خرید ریٹ۔',
+  'Not entered as expenses. Subtracted from net profit as its own line.': 'اخراجات میں درج نہیں ہوتا۔ خالص منافع میں الگ سطر کے طور پر کاٹا جاتا ہے۔',
+  'Losses are not entered as expenses. The summary subtracts them from net profit as their own line.': 'نقصان اخراجات میں درج نہیں ہوتا۔ خلاصہ اسے خالص منافع میں الگ سطر کے طور پر کاٹتا ہے۔',
 };

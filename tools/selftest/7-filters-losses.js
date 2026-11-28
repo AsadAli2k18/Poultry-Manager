@@ -76,7 +76,7 @@ ok('report tab shows mortality', /Mortality/.test(txt) && /5 kg/.test(txt), txt.
 ok('report shows the free-text reason', /Rats got in/.test(txt));
 ok('report value of today', /1,800/.test(txt), txt.slice(0, 600)); // daily view: 6 kg × 300
 btnIn(activeMain(), 'Summary').click(); await wait(300);
-ok('summary shows stock losses card', /Stock losses \(not in expenses\)/.test(activeMain().innerText));
+ok('summary shows stock losses card', /How profit is worked out/.test(activeMain().innerText) && /Stock losses \(mortality/.test(activeMain().innerText));
 
 out.failed = Object.entries(out.checks).filter(([, v]) => v !== 'ok').map(([k, v]) => k + ': ' + v);
 return out;

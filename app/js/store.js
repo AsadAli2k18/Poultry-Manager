@@ -351,14 +351,33 @@
     rows.forEach((r) => { if (!r.cancelled) run = r2(run + r.qty); r.balance = run; });
     return { opening: +it.opening || 0, rows };
   }
-  function avgCost(itemId) {
-    return memo('cost:' + itemId, () => {
-      let q = 0, v = 0;
-      S.receipts.forEach((r) => { if (active(r)) r.lines.forEach((l) => { if (l.itemId === itemId && +l.rate > 0) { q += +l.qty; v += l.qty * l.rate; } }); });
-      if (q > 0) return v / q;
-      const it = item(itemId); return it && it.cost ? +it.cost : null;
+  /* Cost of stock: moving weighted average, in date order (the usual method for stock bought at changing rates).
+     Each vendor receipt adds kg at its rate; a sale or correction takes kg out at the average cost of that moment.
+     So a sale's profit uses the purchase rates up to that day, never later ones.
+     Opening stock is valued at the item's own cost rate, or else the first purchase rate.
+     Own-farm stock (no rate) comes in at the item's cost rate if one is set, otherwise at the current average.
+     Returns { at: {lineKey: cost per kg or null}, now: current cost per kg or null }. */
+  function costFlow(itemId) {
+    return memo('flow:' + itemId, () => {
+      const it = item(itemId) || {}; const ev = [];
+      S.receipts.forEach((r) => { if (active(r)) r.lines.forEach((l, i) => { if (l.itemId === itemId) ev.push({ k: 'in', date: r.date, time: r.time, seq: r.seq, qty: +l.qty, rate: +l.rate || 0 }); }); });
+      S.invoices.forEach((r) => { if (active(r)) r.lines.forEach((l, i) => { if (l.itemId === itemId) ev.push({ k: 'out', date: r.date, time: r.time, seq: r.seq, qty: -l.qty, key: r.id + ':' + i }); }); });
+      S.adjustments.forEach((a) => { if (a.itemId === itemId && active(a)) ev.push({ k: 'adj', date: a.date, time: a.time, seq: a.seq, qty: +a.qty, key: a.id }); });
+      ev.sort((a, b) => (sortKey(a) < sortKey(b) ? -1 : sortKey(a) > sortKey(b) ? 1 : (a.k === 'in' ? -1 : 1)));
+      const fixed = +it.cost > 0 ? +it.cost : null;
+      const firstBuy = (ev.find((e) => e.k === 'in' && e.rate > 0) || {}).rate || null;
+      let q = +it.opening || 0; let avg = fixed != null ? fixed : firstBuy;
+      const at = {};
+      ev.forEach((e) => {
+        if (e.k !== 'in') { at[e.key] = avg; q += e.qty; return; }
+        const r = e.rate > 0 ? e.rate : fixed != null ? fixed : avg;
+        if (r != null) avg = avg == null || q <= 0 ? r : (q * avg + e.qty * r) / (q + e.qty);
+        q += e.qty;
+      });
+      return { at, now: avg };
     });
   }
+  const avgCost = (itemId) => costFlow(itemId).now;
 
   /* ---------- balances, ledger, status ---------- */
   function balance(kind, id, upto) {
@@ -444,24 +463,26 @@
   function inRange(o, from, to) { return o.date >= from && o.date <= to; }
   function summary(from, to) {
     const items = S.items.map((it) => {
-      let recv = 0, recvAmt = 0, sold = 0, soldAmt = 0, adj = 0, profit = 0, costKnown = true;
-      const c = avgCost(it.id);
+      let recv = 0, recvAmt = 0, sold = 0, soldAmt = 0, cogs = 0, adj = 0, adjLoss = 0, costKnown = true;
+      const f = costFlow(it.id);
       S.receipts.forEach((r) => { if (active(r) && inRange(r, from, to)) r.lines.forEach((l) => { if (l.itemId === it.id) { recv += +l.qty; recvAmt += l.qty * l.rate; } }); });
-      S.invoices.forEach((r) => { if (active(r) && inRange(r, from, to)) r.lines.forEach((l) => { if (l.itemId === it.id) { sold += +l.qty; soldAmt += l.qty * l.rate; if (c != null) profit += (l.rate - c) * l.qty; } }); });
-      S.adjustments.forEach((a) => { if (a.itemId === it.id && active(a) && inRange(a, from, to)) adj += +a.qty; });
-      if (c == null) costKnown = false;
-      return { item: it, opening: stockOf(it.id, addDays(from, -1)), recv: r2(recv), recvAmt: round(recvAmt), sold: r2(sold), soldAmt: round(soldAmt), adj: r2(adj), closing: stockOf(it.id, to), profit: round(profit), costKnown, cost: c };
+      S.invoices.forEach((r) => { if (active(r) && inRange(r, from, to)) r.lines.forEach((l, i) => { if (l.itemId === it.id) { sold += +l.qty; soldAmt += l.qty * l.rate; const c = f.at[r.id + ':' + i]; if (c == null) costKnown = false; else cogs += c * l.qty; } }); });
+      // corrections: kg lost (mortality, weight loss…) at cost lower profit; kg found raise it
+      S.adjustments.forEach((a) => { if (a.itemId === it.id && active(a) && inRange(a, from, to)) { adj += +a.qty; const c = f.at[a.id]; if (c != null) adjLoss -= c * a.qty; } });
+      return { item: it, opening: stockOf(it.id, addDays(from, -1)), recv: r2(recv), recvAmt: round(recvAmt), sold: r2(sold), soldAmt: round(soldAmt), adj: r2(adj), closing: stockOf(it.id, to),
+        cogs: round(cogs), profit: round(soldAmt - cogs), adjLoss: round(adjLoss), costKnown, cost: f.now };
     });
     const pays = (dir) => S.payments.filter((p) => p.dir === dir && active(p) && inRange(p, from, to));
     const byMethod = (list) => { const m = {}; list.forEach((p) => (m[p.method] = (m[p.method] || 0) + p.amount)); return m; };
     const exps = S.expenses.filter((e) => active(e) && inRange(e, from, to));
     const byCat = {}; exps.forEach((e) => (byCat[e.categoryId] = (byCat[e.categoryId] || 0) + e.amount));
-    const sales = items.reduce((s, i) => s + i.soldAmt, 0);
+    const sales = S.invoices.filter((r) => active(r) && inRange(r, from, to)).reduce((s, r) => s + total(r), 0); // same as the Sale Invoices list
     const purchases = items.reduce((s, i) => s + i.recvAmt, 0);
     const recov = pays('in').reduce((s, p) => s + p.amount, 0);
     const paidOut = pays('out').reduce((s, p) => s + p.amount, 0);
     const expTotal = exps.reduce((s, e) => s + e.amount, 0);
     const grossProfit = items.filter((i) => i.costKnown).reduce((s, i) => s + i.profit, 0);
+    const stockLoss = items.reduce((s, i) => s + i.adjLoss, 0);
     const cashIn = pays('in').filter((p) => method(p.method).cash).reduce((s, p) => s + p.amount, 0);
     const cashOut = pays('out').filter((p) => method(p.method).cash).reduce((s, p) => s + p.amount, 0) + exps.filter((e) => method(e.method).cash).reduce((s, e) => s + e.amount, 0);
     return {
@@ -469,7 +490,7 @@
       recovByMethod: byMethod(pays('in')), paidByMethod: byMethod(pays('out')),
       invoiceCount: S.invoices.filter((r) => active(r) && inRange(r, from, to)).length,
       receiptCount: S.receipts.filter((r) => active(r) && inRange(r, from, to)).length,
-      grossProfit, netProfit: grossProfit - expTotal, profitPartial: items.some((i) => !i.costKnown && i.sold > 0),
+      grossProfit, stockLoss, netProfit: grossProfit - stockLoss - expTotal, profitPartial: items.some((i) => !i.costKnown && i.sold > 0),
       cashIn, cashOut,
       receivable: S.customers.reduce((s, c) => s + balance('customer', c.id, to), 0),
       payable: S.vendors.reduce((s, v) => s + balance('vendor', v.id, to), 0),
@@ -488,11 +509,11 @@
   }
 
   /* Stock corrections in a period (mortality, weight loss…), valued at the item's average cost.
-     Shown in reports only: a loss is never turned into an expense automatically. */
+     It is never entered as an expense; profit reports subtract it as its own line ("Stock losses"). */
   const ADJ_REASONS = ['Mortality', 'Weight loss', 'Count correction', 'Damaged / spoiled'];
   function stockLosses(from, to) {
     const rows = S.adjustments.filter((a) => active(a) && inRange(a, from, to)).map((a) => {
-      const c = avgCost(a.itemId);
+      const c = costFlow(a.itemId).at[a.id];
       const group = ADJ_REASONS.includes(a.reason) ? a.reason : a.reason === 'Weight loss / mortality' ? 'Mortality' : 'Other';
       return { a, item: item(a.itemId), group, qty: +a.qty, value: c == null ? null : round(-a.qty * c) };
     }).sort((x, y) => (y.a.date + y.a.time).localeCompare(x.a.date + x.a.time));

@@ -11,7 +11,7 @@ Urdu first, with English one click away · Works with no internet · Windows 10 
 ![Electron](https://img.shields.io/badge/Electron-33-47848F?logo=electron&logoColor=white)
 ![SQLite](https://img.shields.io/badge/SQLite-local%20database-003B57?logo=sqlite&logoColor=white)
 ![Windows](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D6?logo=windows&logoColor=white)
-![Tests](https://img.shields.io/badge/end--to--end%20checks-142%20passing-2EA043)
+![Tests](https://img.shields.io/badge/end--to--end%20checks-159%20passing-2EA043)
 ![Version](https://img.shields.io/badge/version-1.0.0-4F46E5)
 
 [**⬇ Download the Windows installer**](https://github.com/AsadAli2k18/Poultry-Manager/releases/latest)
@@ -132,7 +132,7 @@ Nothing is ever deleted. Every change is kept in the activity log.
 npm install            # Electron, SQLite (rebuilt for Electron automatically), build tools
 npm run secugen -- "<FDx_SDK_Pro_Windows_….zip>"   # once: copies SecuGen's DLLs (not kept in git)
 npm start              # run the app
-npm test               # 142 end-to-end checks of the real app on a throwaway data folder
+npm test               # 159 end-to-end checks of the real app on a throwaway data folder
 npm run screenshots    # refresh docs/screenshots from the sample shop
 npm run dist           # build dist/PoultryManager-Setup-<version>.exe
 npm run release -- 1.1.1 "notes"   # publish an update to every installed app
@@ -151,7 +151,7 @@ npm run release -- 1.1.1 "notes"   # publish an update to every installed app
 | `app/js/print.js` | Bills, receipts and reports for paper and thermal printers |
 | `app/js/bio.js` | CNIC and fingerprint screens |
 | `app/` | Front end: Preact + htm with no build step. Libraries and the Urdu font are bundled in `app/vendor/`. |
-| `tools/selftest/` | The `npm test` scripts (flows, restore, thermal, tabs and drafts, fingerprint, filters and losses) |
+| `tools/selftest/` | The `npm test` scripts (flows, restore, thermal, tabs and drafts, fingerprint, filters and losses, profit) |
 | `docs/` | Requirements (`SRS-v2.md`), build plan, fingerprint design |
 
 ---
