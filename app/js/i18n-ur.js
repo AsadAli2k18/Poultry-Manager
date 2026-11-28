@@ -262,4 +262,9 @@ window.I18N_UR = {
   'Not entered as expenses. Subtracted from net profit as its own line.': 'اخراجات میں درج نہیں ہوتا۔ خالص منافع میں الگ سطر کے طور پر کاٹا جاتا ہے۔',
   'Losses are not entered as expenses. The summary subtracts them from net profit as their own line.': 'نقصان اخراجات میں درج نہیں ہوتا۔ خلاصہ اسے خالص منافع میں الگ سطر کے طور پر کاٹتا ہے۔',
   'Show balance': 'بقایا دکھائیں', 'With bill': 'بل کے ساتھ',
+  'Include mortality & stock corrections': 'مرغی مرنا اور اسٹاک درستگی شامل کریں',
+  'Average sale rate per kg': 'فی کلو اوسط فروخت ریٹ', 'Average cost per kg': 'فی کلو اوسط لاگت', 'Average cost per kg (with losses)': 'فی کلو اوسط لاگت (نقصان سمیت)',
+  'Average margin per kg': 'فی کلو اوسط منافع', 'Average margin per kg (with losses)': 'فی کلو اوسط منافع (نقصان سمیت)',
+  'Losses are not entered as expenses. In the summary, tick "Include mortality & stock corrections" to take them off net profit.': 'نقصان اخراجات میں درج نہیں ہوتا۔ خلاصے میں "مرغی مرنا اور اسٹاک درستگی شامل کریں" پر نشان لگائیں تو یہ خالص منافع سے کٹ جائے گا۔',
+  'Not entered as expenses. Taken off net profit because the box above is ticked.': 'اخراجات میں درج نہیں۔ اوپر والے خانے پر نشان کی وجہ سے خالص منافع سے کاٹا گیا۔',
 };

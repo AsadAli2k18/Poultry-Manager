@@ -74,9 +74,18 @@ ok('its sales still in sales', withFish.sales === afterFix.sales + 1400);
 // the screen shows the breakdown
 App.nav('reports'); await wait(300);
 btnIn(activeMain(), 'Summary').click(); await wait(200);
-btnIn(activeMain(), 'Monthly').click(); await wait(400);
-const txt = activeMain().innerText;
-ok('summary shows how profit is worked out', /How profit is worked out/.test(txt) && /Cost of goods sold/.test(txt) && /Stock losses/.test(txt), txt.slice(0, 500));
+btnIn(activeMain(), 'Yearly').click(); await wait(400);
+const y = Util.range('year'); const S1 = Store.summary(y[0], today);
+const tick = () => [...activeMain().querySelectorAll('label.check')].find((l) => /Include mortality/.test(l.innerText)).querySelector('input');
+if (tick().checked) { tick().click(); await wait(300); }
+let txt = activeMain().innerText;
+ok('not ticked: net profit leaves losses out', txt.includes(I18N.money(S1.grossProfit - S1.expTotal)) && !/Stock losses \(mortality/.test(txt), [S1.grossProfit - S1.expTotal, txt.slice(0, 300)]);
+ok('average cost per kg shown', /Average cost per kg/.test(txt) && /Average sale rate per kg/.test(txt));
+tick().click(); await wait(300); txt = activeMain().innerText;
+ok('ticked: net profit takes losses off', txt.includes(I18N.money(S1.netProfit)) && /Stock losses \(mortality/.test(txt) && /Average cost per kg \(with losses\)/.test(txt), S1.netProfit);
+const kgSold = S1.items.filter((i) => i.costKnown).reduce((a, i) => a + i.sold, 0); const cg = S1.items.filter((i) => i.costKnown).reduce((a, i) => a + i.cogs, 0);
+ok('ticked: cost per kg includes the losses', txt.includes(I18N.money((cg + S1.stockLoss) / kgSold)), I18N.money((cg + S1.stockLoss) / kgSold));
+tick().click(); await wait(200); localStorage.removeItem('pm.report.withLoss');
 
 out.failed = Object.entries(out.checks).filter(([, v]) => v !== 'ok').map(([k, v]) => k + ': ' + v);
 return out;
