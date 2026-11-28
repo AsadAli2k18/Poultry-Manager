@@ -240,18 +240,18 @@
     const [lang, setLang] = useState(base.lang);
     const [showBal, setShowBal] = useState(base.showBalance !== false);
     const [busy, setBusy] = useState(false);
-    const isSale = type === 'sale';
-    const override = { paper, lang, ...(isSale ? { showBalance: showBal } : {}) };
+    const isSale = type === 'sale'; const isReceipt = Print.RECEIPTS.includes(type);
+    const override = { paper, lang, ...(isReceipt ? { showBalance: showBal } : {}) };
     const doc = Print.build(type, obj, override);
     const cfg = Print.cfgFor(type, override);
     const thermal = Print.isThermal(cfg.paper);
-    const papers = ['A4', 'A5', 'A6'].map((p) => ({ value: p, label: p })).concat(isSale ? [{ value: 'T80', label: '80 mm' }, { value: 'T58', label: '58 mm' }] : []);
+    const papers = ['A4', 'A5', 'A6'].map((p) => ({ value: p, label: p })).concat(isReceipt ? [{ value: 'T80', label: '80 mm' }, { value: 'T58', label: '58 mm' }] : []);
     const run = (fn) => async () => { if (busy) return; setBusy(true); try { await fn(); } finally { setBusy(false); } };
     const pdfName = () => (isSale ? 'Bill-' + obj.no : type === 'report' ? String(obj.title || 'Report') : (title || 'Document')) + (thermal ? '-' + paper.slice(1) + 'mm' : '');
     return html`<${Modal} title=${title || t('Print preview')} onClose=${onClose} size="lg" footer=${html`
       <${Seg} value=${paper} onChange=${setPaper} options=${papers} />
       <${Seg} value=${lang} onChange=${setLang} options=${[{ value: 'ur', label: 'اردو' }, { value: 'en', label: 'English' }, { value: 'both', label: t('Both') }]} />
-      ${isSale && html`<label class="check"><input type="checkbox" checked=${showBal} onChange=${(e) => setShowBal(e.target.checked)} /> <span>${t('Show balance on this bill')}</span></label>`}
+      ${isReceipt && html`<label class="check"><input type="checkbox" checked=${showBal} onChange=${(e) => setShowBal(e.target.checked)} /> <span>${t(isSale ? 'Show balance on this bill' : 'Show balance')}</span></label>`}
       <span class="grow"></span>
       <${Btn} kind="ghost" onClick=${onClose}>${t('Back')}</${Btn}>
       <${Btn} icon="file-earmark-pdf" onClick=${run(() => Print.savePdf(doc, pdfName()))} disabled=${busy}>${t('Save as PDF')}</${Btn}>

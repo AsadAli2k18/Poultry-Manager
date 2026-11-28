@@ -11,7 +11,7 @@ Urdu first, with English one click away · Works with no internet · Windows 10 
 ![Electron](https://img.shields.io/badge/Electron-33-47848F?logo=electron&logoColor=white)
 ![SQLite](https://img.shields.io/badge/SQLite-local%20database-003B57?logo=sqlite&logoColor=white)
 ![Windows](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D6?logo=windows&logoColor=white)
-![Tests](https://img.shields.io/badge/end--to--end%20checks-159%20passing-2EA043)
+![Tests](https://img.shields.io/badge/end--to--end%20checks-188%20passing-2EA043)
 ![Version](https://img.shields.io/badge/version-1.0.0-4F46E5)
 
 [**⬇ Download the Windows installer**](https://github.com/AsadAli2k18/Poultry-Manager/releases/latest)
@@ -34,7 +34,7 @@ A poultry shop runs on a register (کھاتہ): live birds and meat come in from
 | 🚚 **Stock in** | Stock receipts from vendors or the own farm, vendor bill photo, mortality and weight-loss corrections, live stock per item |
 | 📒 **Khata ledgers** | Register-style customer and vendor ledgers (date, details, rate, debit, credit, balance), unpaid bills, printable statements |
 | 💵 **Recoveries & payments** | Cash, Easypaisa, JazzCash, bank and cheque, with reference numbers and who handled them, linked to bills |
-| 🖨️ **Thermal receipts** | 80 mm and 58 mm receipts sent straight to the printer (ESC/POS), cut after the last line, Urdu printed sharply, balance shown as of that bill |
+| 🖨️ **Thermal receipts** | Sale bills, stock receipts, recoveries and vendor payments on 80 mm or 58 mm rolls, sent straight to the printer (ESC/POS), cut after the last line, Urdu printed sharply, balance shown as of that bill |
 | 🎨 **Print designer** | A4 / A5 / A6 and thermal layouts, header, columns, fonts, bill numbers, footer, live preview at actual size, Save as PDF |
 | 🪪 **ID card (CNIC)** | Optional Pakistani CNIC details and card photos on each customer, with format, duplicate and expiry checks |
 | ☝️ **Fingerprint lookup** | Optional SecuGen scanner. Place an enrolled finger and the customer appears, or is filled into the open bill |
@@ -132,7 +132,7 @@ Nothing is ever deleted. Every change is kept in the activity log.
 npm install            # Electron, SQLite (rebuilt for Electron automatically), build tools
 npm run secugen -- "<FDx_SDK_Pro_Windows_….zip>"   # once: copies SecuGen's DLLs (not kept in git)
 npm start              # run the app
-npm test               # 159 end-to-end checks of the real app on a throwaway data folder
+npm test               # 188 end-to-end checks of the real app on a throwaway data folder
 npm run screenshots    # refresh docs/screenshots from the sample shop
 npm run dist           # build dist/PoultryManager-Setup-<version>.exe
 npm run release -- 1.1.1 "notes"   # publish an update to every installed app
@@ -151,7 +151,7 @@ npm run release -- 1.1.1 "notes"   # publish an update to every installed app
 | `app/js/print.js` | Bills, receipts and reports for paper and thermal printers |
 | `app/js/bio.js` | CNIC and fingerprint screens |
 | `app/` | Front end: Preact + htm with no build step. Libraries and the Urdu font are bundled in `app/vendor/`. |
-| `tools/selftest/` | The `npm test` scripts (flows, restore, thermal, tabs and drafts, fingerprint, filters and losses, profit) |
+| `tools/selftest/` | The `npm test` scripts (flows, restore, thermal, tabs and drafts, fingerprint, filters and losses, profit, thermal receipts) |
 | `docs/` | Requirements (`SRS-v2.md`), build plan, fingerprint design |
 
 ---

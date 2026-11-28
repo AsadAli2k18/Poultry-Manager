@@ -261,4 +261,5 @@ window.I18N_UR = {
   'Cost = average purchase rate of the stock on hand on the day of each sale.': 'لاگت = ہر فروخت کے دن موجود اسٹاک کا اوسط خرید ریٹ۔',
   'Not entered as expenses. Subtracted from net profit as its own line.': 'اخراجات میں درج نہیں ہوتا۔ خالص منافع میں الگ سطر کے طور پر کاٹا جاتا ہے۔',
   'Losses are not entered as expenses. The summary subtracts them from net profit as their own line.': 'نقصان اخراجات میں درج نہیں ہوتا۔ خلاصہ اسے خالص منافع میں الگ سطر کے طور پر کاٹتا ہے۔',
+  'Show balance': 'بقایا دکھائیں', 'With bill': 'بل کے ساتھ',
 };

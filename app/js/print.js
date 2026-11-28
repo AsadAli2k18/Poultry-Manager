@@ -237,8 +237,6 @@ td.it{word-break:break-word;width:100%}
     const t = L(cfg); const c = Store.party('customer', doc.customerId);
     const bb = Store.billBalance('customer', doc); // same figures as the customer ledger, as of this bill
     const linked = Store.s.payments.filter((p) => p.docId === doc.id && Store.active(p));
-    const cols = { item: cfg.colItem !== false, qty: cfg.colQty !== false, rate: cfg.colRate !== false, amount: cfg.colAmount !== false };
-    const stacked = cfg.lineStyle === 'stacked' || (cfg.lineStyle !== 'table' && cfg.paper === 'T58');
     const tm = fmtTime(doc.time, cfg.timeFmt);
     let b = thermalHeader(cfg);
     b += `<div class="title">${t('Sale Invoice')}</div>`;
@@ -247,6 +245,25 @@ td.it{word-break:break-word;width:100%}
     b += `<div>${t('Buyer name')}: <b>${N(cfg, c)}</b>${c && c.phone ? ` <span class="num small">${esc(c.phone)}</span>` : ''}</div>`;
     if (!Store.active(doc)) b += `<div class="c"><span class="stamp">${t('CANCELLED')}</span></div>`;
     b += '<div class="sep2"></div>';
+    b += thermalLines(doc, cfg, true);
+    b += `<div class="kv big blk"><span>${t('Bill total')}</span><b class="num">${money(bb.total)}</b></div>`;
+    if (cfg.showBalance !== false) {
+      b += `<div class="sep"></div><div class="bal blk">
+        <div class="kv"><span>${t('Previous balance')}</span><span class="num">${money(bb.prev)}</span></div>
+        <div class="kv"><span>${t('This bill')}</span><span class="num">${money(bb.total)}</span></div>
+        <div class="kv"><span>${t('Received now')}</span><span class="num">${money(bb.received)}</span></div>
+        <div class="kv now"><span>${t('Current balance')}</span><span class="num">${money(bb.after)}</span></div></div>`;
+    } else if (bb.received) b += `<div class="kv"><span>${t('Received now')}</span><span class="num">${money(bb.received)}</span></div>`;
+    if (cfg.showPayDetails && linked.length) b += linked.map((p) => thermalPayLine(cfg, p)).join('');
+    if (doc.note) b += `<div class="small">${t('Note')}: ${esc(doc.note)}</div>`;
+    return thermalPage(cfg, b);
+  }
+  /* item lines and total kg, shared by the thermal sale bill and stock receipt */
+  function thermalLines(doc, cfg, withRate) {
+    const t = L(cfg);
+    const cols = { item: cfg.colItem !== false, qty: cfg.colQty !== false, rate: withRate && cfg.colRate !== false, amount: withRate && cfg.colAmount !== false };
+    const stacked = cfg.lineStyle === 'stacked' || (cfg.lineStyle !== 'table' && cfg.paper === 'T58');
+    let b = '';
     if (stacked) {
       b += doc.lines.map((l, i) => {
         const it = Store.item(l.itemId);
@@ -265,18 +282,11 @@ td.it{word-break:break-word;width:100%}
     const totQty = doc.lines.reduce((s, l) => s + +l.qty, 0);
     b += '<div class="sep"></div>';
     if (cols.qty) b += `<div class="kv"><span>${t('Total quantity')}</span><span class="num">${kg2(totQty)} kg</span></div>`;
-    b += `<div class="kv big blk"><span>${t('Bill total')}</span><b class="num">${money(bb.total)}</b></div>`;
-    if (cfg.showBalance !== false) {
-      b += `<div class="sep"></div><div class="bal blk">
-        <div class="kv"><span>${t('Previous balance')}</span><span class="num">${money(bb.prev)}</span></div>
-        <div class="kv"><span>${t('This bill')}</span><span class="num">${money(bb.total)}</span></div>
-        <div class="kv"><span>${t('Received now')}</span><span class="num">${money(bb.received)}</span></div>
-        <div class="kv now"><span>${t('Current balance')}</span><span class="num">${money(bb.after)}</span></div></div>`;
-    } else if (bb.received) b += `<div class="kv"><span>${t('Received now')}</span><span class="num">${money(bb.received)}</span></div>`;
-    if (cfg.showPayDetails && linked.length) {
-      b += linked.map((p) => { const m = Store.method(p.method); return `<div class="small blk">${t('Method')}: ${N(cfg, m)}${p.ref ? ` · <span class="num">${esc(p.ref)}</span>` : ''}${p.handledBy ? ` · ${esc(p.handledBy)}` : ''}</div>`; }).join('');
-    }
-    if (doc.note) b += `<div class="small">${t('Note')}: ${esc(doc.note)}</div>`;
+    return b;
+  }
+  const thermalPayLine = (cfg, p) => { const t = L(cfg); const m = Store.method(p.method); return `<div class="small blk">${t('Method')}: ${N(cfg, m)}${p.ref ? ` · <span class="num">${esc(p.ref)}</span>` : ''}${p.handledBy ? ` · ${esc(p.handledBy)}` : ''}</div>`; };
+  /* footer, developer credit and the page around every thermal receipt */
+  function thermalPage(cfg, b) {
     const note = pick(cfg, cfg.note_ur, cfg.note_en); const ty = pick(cfg, cfg.footer_ur, cfg.footer_en);
     if (note || ty) b += `<div class="sep"></div><div class="foot blk">${note ? `<div class="small">${esc(note)}</div>` : ''}${ty ? `<div class="ty">${esc(ty)}</div>` : ''}</div>`;
     b += `<div class="dev">Software developed by AASolutions<br>Contact: <span class="num">0305-8592435</span></div>`; // developer credit, always last
@@ -284,7 +294,69 @@ td.it{word-break:break-word;width:100%}
     return `<!doctype html><html lang="${cfg.lang === 'en' ? 'en' : 'ur'}"><head><meta charset="utf-8"><base href="${base}">
       <link rel="stylesheet" href="css/fonts.css"><style>${thermalCss(cfg)}</style></head><body><div class="rc">${b}</div></body></html>`;
   }
+  function thermalStock(doc, cfg) {
+    const t = L(cfg); const v = Store.party('vendor', doc.vendorId); const farm = v && v.own_farm;
+    const tot = Store.total(doc);
+    const linked = Store.s.payments.filter((p) => p.docId === doc.id && Store.active(p));
+    const paid = linked.reduce((s, p) => s + p.amount, 0);
+    const pos = positionIn('vendor', doc.vendorId, (r) => r.kind === 'doc' && r.doc.id === doc.id);
+    const tm = fmtTime(doc.time, cfg.timeFmt);
+    let b = thermalHeader(cfg);
+    b += `<div class="title">${t('Stock Receipt')}</div>`;
+    b += `<div class="kv">${cfg.showBillNo ? `<span>${t('Receipt No.')}: <b class="num">SR-${doc.no}</b></span>` : '<span></span>'}
+      <span class="num">${fmtDate(doc.date, cfg.dateFmt, cfg.lang)}${tm ? ' ' + tm : ''}</span></div>`;
+    b += `<div>${t('Vendor')}: <b>${N(cfg, v)}</b>${v && v.phone ? ` <span class="num small">${esc(v.phone)}</span>` : ''}</div>`;
+    if (doc.vendorBillNo) b += `<div class="small">${t("Vendor's bill no.")}: <span class="num">${esc(doc.vendorBillNo)}</span></div>`;
+    if (doc.vehicle) b += `<div class="small">${t('Vehicle / driver')}: <span class="num">${esc(doc.vehicle)}</span></div>`;
+    if (!Store.active(doc)) b += `<div class="c"><span class="stamp">${t('CANCELLED')}</span></div>`;
+    b += '<div class="sep2"></div>';
+    b += thermalLines(doc, cfg, !farm);
+    if (farm) b += `<div class="c small">${t('Own farm — quantity only, no payable')}</div>`;
+    else {
+      b += `<div class="kv big blk"><span>${t('Bill total')}</span><b class="num">${money(tot)}</b></div>`;
+      if (cfg.showBalance !== false) {
+        b += `<div class="sep"></div><div class="bal blk">
+          <div class="kv"><span>${t('Previous balance')}</span><span class="num">${money(pos.prev)}</span></div>
+          <div class="kv"><span>${t('This bill')}</span><span class="num">${money(tot)}</span></div>
+          <div class="kv"><span>${t('Paid now')}</span><span class="num">${money(paid)}</span></div>
+          <div class="kv now"><span>${t('Payable balance')}</span><span class="num">${money(pos.prev + tot - paid)}</span></div></div>`;
+      } else if (paid) b += `<div class="kv"><span>${t('Paid now')}</span><span class="num">${money(paid)}</span></div>`;
+      if (cfg.showPayDetails && linked.length) b += linked.map((p) => thermalPayLine(cfg, p)).join('');
+    }
+    if (doc.note) b += `<div class="small">${t('Note')}: ${esc(doc.note)}</div>`;
+    return thermalPage(cfg, b);
+  }
+  function thermalPayment(p, cfg) {
+    const t = L(cfg); const isIn = p.dir === 'in'; const kind = isIn ? 'customer' : 'vendor';
+    const party = Store.party(kind, p.partyId);
+    const pos = positionIn(kind, p.partyId, (r) => r.kind === 'pay' && r.pay.id === p.id);
+    const doc = p.docId ? (isIn ? Store.s.invoices : Store.s.receipts).find((d) => d.id === p.docId) : null;
+    const tm = fmtTime(p.time, cfg.timeFmt);
+    const kv = (k, v) => (v ? `<div class="kv small"><span>${t(k)}</span><span>${v}</span></div>` : '');
+    let b = thermalHeader(cfg);
+    b += `<div class="title">${t(isIn ? 'Payment Receipt' : 'Payment Voucher')}</div>`;
+    b += `<div class="kv">${cfg.showBillNo ? `<span>${t('No.')}: <b class="num">${isIn ? 'RC' : 'VP'}-${p.no}</b></span>` : '<span></span>'}
+      <span class="num">${fmtDate(p.date, cfg.dateFmt, cfg.lang)}${tm ? ' ' + tm : ''}</span></div>`;
+    b += `<div>${t(isIn ? 'Received from' : 'Paid to')}: <b>${N(cfg, party)}</b>${party && party.phone ? ` <span class="num small">${esc(party.phone)}</span>` : ''}</div>`;
+    if (!Store.active(p)) b += `<div class="c"><span class="stamp">${t('CANCELLED')}</span></div>`;
+    b += `<div class="sep2"></div><div class="kv big blk"><span>${t('Amount')}</span><b class="num">Rs ${money(p.amount)}</b></div><div class="sep"></div>`;
+    b += kv('Method', N(cfg, Store.method(p.method)));
+    if (cfg.showPayDetails !== false) {
+      b += kv('Transaction ID / reference', p.ref ? `<span class="num">${esc(p.ref)}</span>` : '');
+      b += kv('From account', esc(p.fromAcc || '')) + kv('To account', esc(p.toAcc || '')) + kv('Handled by', esc(p.handledBy || '')) + kv('Paid on behalf of / by', esc(p.onBehalf || ''));
+    }
+    if (doc) b += kv('With bill', `<span class="num">${isIn ? '#' : 'SR-'}${doc.no}</span>`);
+    if (cfg.showBalance !== false) {
+      b += `<div class="sep"></div><div class="bal blk">
+        <div class="kv"><span>${t('Previous balance')}</span><span class="num">${money(pos.prev)}</span></div>
+        <div class="kv"><span>${t(isIn ? 'Received' : 'Paid')}</span><span class="num">${money(p.amount)}</span></div>
+        <div class="kv now"><span>${t('Remaining balance')}</span><span class="num">${money(pos.after)}</span></div></div>`;
+    }
+    if (p.note) b += `<div class="small">${t('Note')}: ${esc(p.note)}</div>`;
+    return thermalPage(cfg, b);
+  }
   function stockReceipt(doc, cfg) {
+    if (isThermal(cfg.paper)) return thermalStock(doc, cfg);
     const t = L(cfg); const v = Store.party('vendor', doc.vendorId); const farm = v && v.own_farm;
     const tot = Store.total(doc);
     const linked = Store.s.payments.filter((p) => p.docId === doc.id && Store.active(p));
@@ -308,6 +380,7 @@ td.it{word-break:break-word;width:100%}
     return wrap(cfg, body + foot(cfg));
   }
   function paymentDoc(p, cfg) {
+    if (isThermal(cfg.paper)) return thermalPayment(p, cfg);
     const t = L(cfg); const isIn = p.dir === 'in'; const kind = isIn ? 'customer' : 'vendor';
     const party = Store.party(kind, p.partyId);
     const pos = positionIn(kind, p.partyId, (r) => r.kind === 'pay' && r.pay.id === p.id);
@@ -338,9 +411,11 @@ td.it{word-break:break-word;width:100%}
     return wrap(cfg, body);
   }
 
+  const RECEIPTS = ['sale', 'receipt', 'recovery', 'payment']; // documents that can print on a receipt roll
   function cfgFor(type, override) {
     const cfg = { ...Store.s.settings.print[type], ...(override || {}) };
-    if (type !== 'sale' && isThermal(cfg.paper)) cfg.paper = 'A6'; // the thermal layout is for sale invoices
+    if (!RECEIPTS.includes(type) && isThermal(cfg.paper)) cfg.paper = 'A4'; // reports are too wide for a receipt roll
+    if (type !== 'sale' && cfg.showBalance === false) { cfg.showPrev = false; cfg.showReceived = false; cfg.showNewBal = false; } // "show balance" off for one print, A-size pages too
     return cfg;
   }
   function build(type, obj, override) {
@@ -411,7 +486,7 @@ td.it{word-break:break-word;width:100%}
   }
   const device = (cfg) => ({ printer: cfg.printer || '', silent: !!cfg.silent, direct: cfg.printMode !== 'driver', cut: cfg.cut !== false });
   window.Print = {
-    build, printHtml, savePdf, fitHeight, esc, cfgFor, device, isThermal, PAPER, fmtDate, fmtTime,
+    RECEIPTS, build, printHtml, savePdf, fitHeight, esc, cfgFor, device, isThermal, PAPER, fmtDate, fmtTime,
     previewWidth: (paper) => (isThermal(paper) ? pxOf(PAPER[paper].w) : { A4: 794, A5: 560, A6: 400 }[paper] || 560),
     print: (type, obj, o) => printHtml(build(type, obj, o), device(cfgFor(type, o))),
   };

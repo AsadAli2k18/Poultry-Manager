@@ -63,17 +63,17 @@
     const cfg = s.settings.print[type];
     const set = (k, v) => Store.setSettings('print.' + type + '.' + k, v);
     const sample = sampleFor(type);
-    const thermal = type === 'sale' && Print.isThermal(cfg.paper);
+    const canRoll = Print.RECEIPTS.includes(type); const thermal = canRoll && Print.isThermal(cfg.paper);
     const w = Print.previewWidth(Print.cfgFor(type).paper);
     const chk = (k, l) => html`<label class="check"><input type="checkbox" checked=${cfg[k] !== false} onChange=${(e) => set(k, e.target.checked)} /> <span>${t(l)}</span></label>`;
     const txt = (k, l, ur) => html`<${Field} label=${t(l) + ' — ' + (ur ? t('Urdu') : 'English')}><input class=${'inp' + (ur ? ' urdu' : '')} dir=${ur ? 'rtl' : 'ltr'} value=${cfg[k] || ''} onInput=${(e) => set(k, e.target.value)} /></${Field}>`;
-    const papers = [{ value: 'A4', label: 'A4' }, { value: 'A5', label: 'A5' }, { value: 'A6', label: t('A6 (bill pad)') }].concat(type === 'sale' ? [{ value: 'T80', label: t('Thermal 80 mm') }, { value: 'T58', label: t('Thermal 58 mm') }] : []);
+    const papers = [{ value: 'A4', label: 'A4' }, { value: 'A5', label: 'A5' }, { value: 'A6', label: t('A6 (bill pad)') }].concat(canRoll ? [{ value: 'T80', label: t('Thermal 80 mm') }, { value: 'T58', label: t('Thermal 58 mm') }] : []);
     const defName = printers && (printers.find((p) => p.isDefault) || {}).name;
     return html`<div class="designer">
       <div class="designer-side">
       <${Card} title=${t('Print designer')} actions=${html`<${Btn} kind="ghost" size="sm" icon="arrow-counterclockwise" onClick=${async () => { if (await confirmBox(t('Reset designs?'), t('All documents go back to the default design.'))) Store.resetPrint(); }}>${t('Reset')}</${Btn}>`}>
         <${Field} label=${t('Document')}><select class="inp" value=${type} onChange=${(e) => setType(e.target.value)}>${DOCS.map((d) => html`<option value=${d.value}>${t(d.label)}</option>`)}</select></${Field}>
-        <${Field} label=${t('Paper size')} hint=${type === 'sale' ? t('Thermal: for receipt printers (roll paper)') : ''}><${Seg} value=${cfg.paper} onChange=${(v) => set('paper', v)} options=${papers} /></${Field}>
+        <${Field} label=${t('Paper size')} hint=${canRoll ? t('Thermal: for receipt printers (roll paper)') : ''}><${Seg} value=${cfg.paper} onChange=${(v) => set('paper', v)} options=${papers} /></${Field}>
         ${thermal ? html`
           <${Field} label=${t('Design')}><${Seg} value=${cfg.design || 'standard'} onChange=${(v) => set('design', v)} options=${[{ value: 'standard', label: t('Standard') }, { value: 'boxed', label: t('Boxed (bold title)') }]} /></${Field}>`
         : html`<${Field} label=${t('Template')}><div class="tpl-cards">${[['classic', 'Classic', 'Like the bill pad'], ['modern', 'Modern', 'Clean, coloured bar'], ['minimal', 'Minimal', 'Plain, saves ink']].map(([v, l, d]) => html`
@@ -89,11 +89,11 @@
           <p class="muted small">${t('Name, address, owners and logo come from Settings → Shop profile.')}</p>
           ${txt('headerNote_ur', 'Header note', true)}${txt('headerNote_en', 'Header note', false)}
         </${Card}>
-        <${Card} title=${t('Items')}>
+        ${(type === 'sale' || type === 'receipt') && html`<${Card} title=${t('Items')}>
           <${Field} label=${t('Columns')}><div class="toggles">${chk('colItem', 'Item')}${chk('colQty', 'KG')}${chk('colRate', 'Rate')}${chk('colAmount', 'Amount')}</div></${Field}>
           <${Field} label=${t('Item lines')}><${Seg} value=${cfg.lineStyle || 'auto'} onChange=${(v) => set('lineStyle', v)} options=${[{ value: 'auto', label: t('Auto') }, { value: 'table', label: t('Table') }, { value: 'stacked', label: t('Two lines') }]} /></${Field}>
           <p class="muted small">${t('Auto: table on 80 mm, two lines per item on 58 mm.')}</p>
-        </${Card}>
+        </${Card}>`}
         <${Card} title=${t('Bill number and date')}>
           ${chk('showBillNo', 'Bill number')}
           <${Field} label=${t('Bill number prefix')} hint=${t('Optional, e.g. INV-')}><input class="inp" dir="ltr" value=${cfg.billPrefix || ''} onInput=${(e) => set('billPrefix', e.target.value)} /></${Field}>
