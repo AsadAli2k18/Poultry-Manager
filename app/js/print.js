@@ -147,48 +147,43 @@ tfoot td{font-weight:700;border-top:2px solid #333;background:#f2f2f2}
   /* Today's account on a recovery receipt / payment voucher: the day's bills (kg per item), every payment that day,
    * and what is left, as of this payment. Thermal and A-size versions. */
   function dayThermal(cfg, p0) {
-    const parts = slipParts(p0); const p = parts[parts.length - 1]; const mine = new Set(parts.map((x) => x.id));
+    const parts = slipParts(p0); const p = parts[parts.length - 1];
     const t = L(cfg); const isIn = p.dir === 'in'; const kind = isIn ? 'customer' : 'vendor';
     const da = Store.dayAccount(kind, p.partyId, p.date, p.id);
     let b = `<div class="sep2"></div><div class="title">${t("Today's account")} · <span class="num">${fmtDate(p.date, cfg.dateFmt, cfg.lang)}</span></div>`;
     if (da.docs.length) {
       b += `<div class="kv small"><span>${t(isIn ? 'Bills today' : 'Stock receipts today')}</span><span class="num">${da.docs.map((d) => (isIn ? '#' : 'SR-') + d.no).join(', ')}</span></div>`;
-      b += da.items.map((x) => `<div class="kv blk"><span>${N(cfg, x.item)}</span><span class="num">${kg2(x.qty)} ${esc(x.item ? x.item.unit : 'kg')} · ${money(x.amount)}</span></div>`).join('');
-      b += `<div class="kv b"><span>${t('Total quantity')}</span><span class="num">${kg2(da.kg)} kg</span></div>`;
-      b += `<div class="kv b"><span>${t(isIn ? 'Bills total' : 'Stock total')}</span><span class="num">${money(da.billsTotal)}</span></div>`;
-    } else b += `<div class="small c">${t(isIn ? 'No bills today' : 'No stock received today')}</div>`;
-    b += '<div class="sep"></div>';
-    b += da.pays.map((x) => `<div class="kv small blk${mine.has(x.id) ? ' b' : ''}"><span><span class="num">${payNoOf(x, isIn)}</span> ${N(cfg, Store.method(x.method))}${x.ref ? ' <span class="num">' + esc(x.ref) + '</span>' : ''}</span><span class="num">${money(x.amount)}</span></div>`).join('');
-    b += `<div class="kv b"><span>${t(isIn ? 'Received today' : 'Paid today')}</span><span class="num">${money(da.paidTotal)}</span></div>`;
+      b += `<div class="kv b"><span>${t('Goods')}</span><span class="num">${kg2(da.kg)} kg</span></div>`;
+      b += `<div class="kv b"><span>${t('Goods amount')}</span><span class="num">${money(da.billsTotal)}</span></div>`;
+    }
     if (cfg.showBalance !== false) {
       b += `<div class="sep"></div><div class="bal blk">
-        <div class="kv"><span>${t('Balance at start of day')}</span><span class="num">${money(da.opening)}</span></div>
-        <div class="kv"><span>+ ${t(isIn ? 'Bills today' : 'Stock receipts today')}</span><span class="num">${money(da.billsTotal)}</span></div>
+        <div class="kv"><span>${t('Previous balance')}</span><span class="num">${money(da.opening)}</span></div>
+        <div class="kv"><span>+ ${t("Today's bill")}</span><span class="num">${money(da.billsTotal)}</span></div>
+        <div class="kv b"><span>${t('Remaining balance')}</span><span class="num">${money(da.opening + da.billsTotal)}</span></div>
         <div class="kv"><span>− ${t(isIn ? 'Received today' : 'Paid today')}</span><span class="num">${money(da.paidTotal)}</span></div>
-        <div class="kv now"><span>${t('Remaining balance')}</span><span class="num">${money(da.remaining)}</span></div></div>`;
+        <div class="kv now"><span>${t('Balance')}</span><span class="num">${money(da.remaining)}</span></div></div>`;
     }
     return b;
   }
   function dayA(cfg, p0) {
-    const parts = slipParts(p0); const p = parts[parts.length - 1]; const mine = new Set(parts.map((x) => x.id));
+    const parts = slipParts(p0); const p = parts[parts.length - 1];
     const t = L(cfg); const isIn = p.dir === 'in'; const kind = isIn ? 'customer' : 'vendor';
     const da = Store.dayAccount(kind, p.partyId, p.date, p.id);
-    let b = `<div class="sec">${t("Today's account")} — <span class="num">${dmy(p.date)}</span></div>`;
+    let b = `<div class="sec">${t("Today's account")} — <span class="num">${dmy(p.date)}</span></div><div class="tot">`;
     if (da.docs.length) {
-      b += `<table><thead><tr><th>${t('Item')}</th><th class="r">${t('Quantity')}</th><th class="r">${t('Amount')}</th></tr></thead><tbody>
-        ${da.items.map((x) => `<tr><td>${N(cfg, x.item)}</td><td class="r num">${qty(x.qty)} ${t(x.item ? x.item.unit : 'kg')}</td><td class="r num">${money(x.amount)}</td></tr>`).join('')}</tbody>
-        <tfoot><tr><td>${t(isIn ? 'Bills today' : 'Stock receipts today')}: <span class="num">${da.docs.map((d) => (isIn ? '#' : 'SR-') + d.no).join(', ')}</span></td><td class="r num">${qty(da.kg)} kg</td><td class="r num">${money(da.billsTotal)}</td></tr></tfoot></table>`;
-    } else b += `<div class="muted">${t(isIn ? 'No bills today' : 'No stock received today')}</div>`;
-    b += `<table><thead><tr><th>${t('No.')}</th><th>${t('Method')}</th><th>${t('Reference')}</th><th class="r">${t('Amount')}</th></tr></thead><tbody>
-      ${da.pays.map((x) => `<tr${mine.has(x.id) ? ' style="font-weight:700"' : ''}><td class="num">${payNoOf(x, isIn)}</td><td>${N(cfg, Store.method(x.method))}</td><td class="num">${esc(x.ref || '')}</td><td class="r num">${money(x.amount)}</td></tr>`).join('')}</tbody>
-      <tfoot><tr><td colspan="3">${t(isIn ? 'Received today' : 'Paid today')}</td><td class="r num">${money(da.paidTotal)}</td></tr></tfoot></table>`;
-    if (cfg.showPrev || cfg.showNewBal) {
-      b += `<div class="tot">${cfg.showPrev ? `<div><span>${t('Balance at start of day')}</span><span class="num">${money(da.opening)}</span></div>
-        <div><span>+ ${t(isIn ? 'Bills today' : 'Stock receipts today')}</span><span class="num">${money(da.billsTotal)}</span></div>
-        <div><span>− ${t(isIn ? 'Received today' : 'Paid today')}</span><span class="num">${money(da.paidTotal)}</span></div>` : ''}
-        ${cfg.showNewBal ? `<div class="big"><span>${t('Remaining balance')}</span><span class="num">${money(da.remaining)}</span></div>` : ''}</div>`;
+      b += `<div><span>${t(isIn ? 'Bills today' : 'Stock receipts today')}</span><span class="num">${da.docs.map((d) => (isIn ? '#' : 'SR-') + d.no).join(', ')}</span></div>
+        <div><span>${t('Goods')}</span><span class="num">${qty(da.kg)} kg</span></div>
+        <div><span>${t('Goods amount')}</span><b class="num">${money(da.billsTotal)}</b></div>`;
     }
-    return b;
+    if (cfg.showPrev || cfg.showNewBal) {
+      b += `${cfg.showPrev ? `<div><span>${t('Previous balance')}</span><span class="num">${money(da.opening)}</span></div>
+        <div><span>+ ${t("Today's bill")}</span><span class="num">${money(da.billsTotal)}</span></div>
+        <div><b>${t('Remaining balance')}</b><b class="num">${money(da.opening + da.billsTotal)}</b></div>
+        <div><span>− ${t(isIn ? 'Received today' : 'Paid today')}</span><span class="num">${money(da.paidTotal)}</span></div>` : ''}
+        ${cfg.showNewBal ? `<div class="big"><span>${t('Balance')}</span><span class="num">${money(da.remaining)}</span></div>` : ''}`;
+    }
+    return b + '</div>';
   }
   function slipParts(p) { const g = Store.payGroup(p); return g.filter((x) => x.status === p.status); }
   // balance before the first part and after the last, from the ledger
