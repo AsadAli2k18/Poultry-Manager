@@ -152,7 +152,7 @@ tfoot td{font-weight:700;border-top:2px solid #333;background:#f2f2f2}
     const da = Store.dayAccount(kind, p.partyId, p.date, p.id);
     let b = `<div class="sep2"></div><div class="title">${t("Today's account")} · <span class="num">${fmtDate(p.date, cfg.dateFmt, cfg.lang)}</span></div>`;
     if (da.docs.length) {
-      b += `<div class="kv small"><span>${t(isIn ? 'Bills today' : 'Stock receipts today')}</span><span class="num">${da.docs.map((d) => (isIn ? '#' : 'SR-') + d.no).join(', ')}</span></div>`;
+      b += `<div class="kv small"><span>${t(isIn ? 'Bill No.' : 'Stock receipts today')}</span><span class="num">${da.docs.map((d) => (isIn ? '#' : 'SR-') + d.no).join(', ')}</span></div>`;
       b += `<div class="kv b"><span>${t('Goods')}</span><span class="num">${kg2(da.kg)} kg</span></div>`;
       b += `<div class="kv b"><span>${t('Goods amount')}</span><span class="num">${money(da.billsTotal)}</span></div>`;
     }
@@ -172,7 +172,7 @@ tfoot td{font-weight:700;border-top:2px solid #333;background:#f2f2f2}
     const da = Store.dayAccount(kind, p.partyId, p.date, p.id);
     let b = `<div class="sec">${t("Today's account")} — <span class="num">${dmy(p.date)}</span></div><div class="tot">`;
     if (da.docs.length) {
-      b += `<div><span>${t(isIn ? 'Bills today' : 'Stock receipts today')}</span><span class="num">${da.docs.map((d) => (isIn ? '#' : 'SR-') + d.no).join(', ')}</span></div>
+      b += `<div><span>${t(isIn ? 'Bill No.' : 'Stock receipts today')}</span><span class="num">${da.docs.map((d) => (isIn ? '#' : 'SR-') + d.no).join(', ')}</span></div>
         <div><span>${t('Goods')}</span><span class="num">${qty(da.kg)} kg</span></div>
         <div><span>${t('Goods amount')}</span><b class="num">${money(da.billsTotal)}</b></div>`;
     }
