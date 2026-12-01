@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   const { html, useState, useEffect, useMemo, useRef } = window.htmPreact;
-  const { t, nm, money, qty, dmy } = I18N;
+  const { t, tf, nm, money, qty, dmy } = I18N;
 
   /* re-render on store or language change */
   function useStore() {
@@ -204,6 +204,29 @@
     </div>`;
   }
   const emptyPayment = () => ({ method: 'cash', ref: '', fromAcc: '', toAcc: '', handledBy: '', onBehalf: '', note: '' });
+  /* Payment taken in one or more parts (e.g. 20,000 cash + 20,000 online). Used on bills, recoveries and vendor payments.
+   * parts: [{key, amount, method, ref…}]; target: amount the parts should add up to (bill total), 0 when there is none. */
+  const newPart = (method) => ({ key: Store.uid(), amount: '', ...emptyPayment(), ...(method ? { method } : {}) });
+  const partsTotal = (parts) => Math.round(parts.reduce((a, p) => a + (+p.amount || 0), 0));
+  const partsError = (parts) => { for (const p of parts) { if (+p.amount < 0) return t('Enter the amount'); if (+p.amount > 0) { const e = paymentValid(p); if (e) return e; } } return ''; };
+  function PayParts({ parts, onChange, dir, target, firstHint, firstQuick }) {
+    const setPart = (i, patch) => { const ps = parts.slice(); ps[i] = { ...ps[i], ...patch }; onChange(ps); };
+    const restFor = (i) => (target > 0 ? Math.max(0, target - parts.reduce((a, p, j) => a + (j === i ? 0 : +p.amount || 0), 0)) : 0);
+    const paid = partsTotal(parts); const filled = parts.filter((p) => +p.amount > 0);
+    const add = () => onChange([...parts, { ...newPart(Store.method(parts[parts.length - 1].method).cash ? 'online' : 'cash'), amount: restFor(-1) ? String(restFor(-1)) : '' }]);
+    return html`${parts.map((pp, i) => html`<div class=${'pay-part' + (parts.length > 1 ? ' multi' : '')} key=${pp.key}>
+        ${parts.length > 1 && html`<div class="pay-part-head"><b>${tf('Payment {n}', { n: i + 1 })} — ${nm(Store.method(pp.method))}</b>
+          <button class="icon-btn" title=${t('Remove this payment')} onClick=${() => onChange(parts.filter((_, j) => j !== i))}><${Ico} n="trash3" /></button></div>`}
+        <div class="grid-2"><${Field} label=${t('Amount')} req=${!firstHint && i === 0} hint=${i === 0 ? firstHint || '' : ''}><input class="inp num big-num" type="number" min="0" value=${pp.amount} onInput=${(e) => setPart(i, { amount: e.target.value })} /></${Field}>
+          <div class="quick">${i === 0 && firstQuick ? firstQuick((v) => setPart(0, { amount: String(v) })) : ''}
+            ${target > 0 && restFor(i) > 0 && restFor(i) !== +pp.amount && html`<${Btn} kind="ghost" onClick=${() => setPart(i, { amount: String(restFor(i)) })}>${t(parts.length > 1 ? 'Rest of the bill' : 'Full bill amount')} <span class="num">${money(restFor(i))}</span></${Btn}>`}</div></div>
+        ${+pp.amount > 0 && html`<${PaymentFields} dir=${dir} value=${pp} onChange=${(v) => setPart(i, v)} />`}
+      </div>`)}
+      ${paid > 0 && html`<div class="pay-split-row"><${Btn} kind="ghost" icon="plus-circle" onClick=${add}>${t('Add another payment method')}</${Btn}>
+        <span class="muted small">${t('For example part cash, part online. Each part keeps its own method and TID, and all print on one slip.')}</span></div>`}
+      ${filled.length > 1 && html`<div class="alert alert-teal"><${Ico} n="cash-stack" /> ${t(dir === 'in' ? 'Received now' : 'Paid now')}: <b class="num">${money(paid)}</b> =
+        ${filled.map((pp) => nm(Store.method(pp.method)) + ' ' + money(+pp.amount)).join(' + ')}</div>`}`;
+  }
   function paymentValid(p) {
     const m = Store.method(p.method);
     if (!m.cash && !String(p.ref || '').trim()) return t('Enter the transaction ID / reference for non-cash payments');
@@ -261,5 +284,5 @@
     </${Modal}>`;
   }
 
-  window.UI = { html, useState, useEffect, useMemo, useRef, useStore, Ico, Num, Qty, D, Btn, Field, Badge, Side, toast, confirmBox, ask, Toasts, Dialogs, Modal, Page, Card, Kpi, Empty, Table, Seg, Search, DateInp, usePeriod, PeriodFilter, NoRange, inNoRange, PartyPicker, ItemSelect, MethodSelect, NameFields, PaymentFields, emptyPayment, paymentValid, PrintPreview, FitFrame };
+  window.UI = { html, useState, useEffect, useMemo, useRef, useStore, Ico, Num, Qty, D, Btn, Field, Badge, Side, toast, confirmBox, ask, Toasts, Dialogs, Modal, Page, Card, Kpi, Empty, Table, Seg, Search, DateInp, usePeriod, PeriodFilter, NoRange, inNoRange, PartyPicker, ItemSelect, MethodSelect, NameFields, PaymentFields, emptyPayment, paymentValid, PayParts, newPart, partsTotal, partsError, PrintPreview, FitFrame };
 })();

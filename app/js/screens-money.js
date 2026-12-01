@@ -1,7 +1,7 @@
 /* Recoveries (money in), vendor payments (money out), expenses. */
 (function () {
   'use strict';
-  const { html, useState, useStore, Ico, Num, D, Btn, Field, Badge, Side, toast, confirmBox, ask, Modal, Page, Card, Table, Seg, Search, DateInp, usePeriod, PeriodFilter, NoRange, inNoRange, PartyPicker, MethodSelect, PaymentFields, emptyPayment, paymentValid, PrintPreview, Kpi } = UI;
+  const { html, useState, useStore, Ico, Num, D, Btn, Field, Badge, Side, toast, confirmBox, ask, Modal, Page, Card, Table, Seg, Search, DateInp, usePeriod, PeriodFilter, NoRange, inNoRange, PartyPicker, MethodSelect, PaymentFields, emptyPayment, paymentValid, PayParts, newPart, partsTotal, partsError, PrintPreview, Kpi } = UI;
   const { t, tf, nm, money } = I18N;
   const nav = (...a) => App.nav(...a);
   const META = {
@@ -45,13 +45,15 @@
   function PayForm({ dir, partyId: initialParty, replaces }) {
     const s = useStore(); const M = META[dir];
     const old = replaces ? s.payments.find((x) => x.id === replaces) : null;
+    const oldGroup = old ? Store.payGroup(old) : [];
+    const oldSum = oldGroup.filter(Store.active).reduce((a, x) => a + x.amount, 0);
     const [f, setF] = useState(() => (old
-      ? { partyId: old.partyId, date: old.date, amount: String(old.amount), method: old.method, ref: old.ref, fromAcc: old.fromAcc, toAcc: old.toAcc, handledBy: old.handledBy, onBehalf: old.onBehalf, note: old.note }
-      : { partyId: initialParty || '', date: Store.today(), amount: '', ...emptyPayment(), method: dir === 'out' ? 'online' : 'cash' }));
+      ? { partyId: old.partyId, date: old.date, parts: oldGroup.map((x) => ({ key: Store.uid(), amount: String(x.amount), method: x.method, ref: x.ref, fromAcc: x.fromAcc, toAcc: x.toAcc, handledBy: x.handledBy, onBehalf: x.onBehalf, note: x.note })) }
+      : { partyId: initialParty || '', date: Store.today(), parts: [newPart(dir === 'out' ? 'online' : 'cash')] }));
     const [preview, setPreview] = useState(null); const [busy, setBusy] = useState(false);
     const party = f.partyId ? Store.party(M.kind, f.partyId) : null;
-    const bal = party ? Store.balance(M.kind, party.id) + (old && Store.active(old) && old.partyId === party.id ? old.amount : 0) : 0;
-    const amt = +f.amount || 0;
+    const bal = party ? Store.balance(M.kind, party.id) + (old && old.partyId === party.id ? oldSum : 0) : 0;
+    const amt = partsTotal(f.parts);
     const unpaid = party ? (M.kind === 'customer' ? s.invoices : s.receipts).filter((d) => Store.docParty(d) === party.id).map((d) => ({ d, x: Store.docStatus(M.kind, d) })).filter((r) => r.x.due > 0).sort((a, b) => a.d.date.localeCompare(b.d.date)) : [];
     // preview of oldest-first settlement
     let pool = amt; const alloc = unpaid.map((r) => { const a = Math.min(pool, r.x.due); pool -= a; return { ...r, a }; });
@@ -59,29 +61,30 @@
       if (busy) return;
       if (!f.partyId) return toast(t(dir === 'in' ? 'Choose the customer' : 'Choose the vendor'), 'error');
       if (!(amt > 0)) return toast(t('Enter the amount'), 'error');
-      const err = paymentValid(f); if (err) return toast(err, 'error');
+      const err = partsError(f.parts); if (err) return toast(err, 'error');
       if (amt > bal && bal >= 0 && !(await confirmBox(t('Amount is more than the balance'), tf('Balance is {b}. The extra {x} will be kept as advance. Continue?', { b: money(bal), x: money(amt - bal) })))) return;
-      if (!old && Store.isDuplicatePayment(dir, f) && !(await confirmBox(t('Possible duplicate'), t('The same payment was saved a moment ago. Save it again?'), { okLabel: t('Save again') }))) return;
-      const data = { ...f, amount: amt };
+      if (!old && Store.isDuplicatePayment(dir, { partyId: f.partyId, amount: (f.parts.find((p) => +p.amount > 0) || {}).amount }) && !(await confirmBox(t('Possible duplicate'), t('The same payment was saved a moment ago. Save it again?'), { okLabel: t('Save again') }))) return;
+      const data = { partyId: f.partyId, date: f.date, parts: f.parts };
       if (old) {
-        const reason = await ask({ title: t('Reason for correction'), body: tf('{no} will be cancelled and replaced by this new entry. Both stay on record.', { no: Util.payNo(old) }), input: t('Reason'), inputReq: true, okLabel: t('Save correction') });
+        const reason = await ask({ title: t('Reason for correction'), body: tf('{no} will be cancelled and replaced by this new entry. Both stay on record.', { no: oldGroup.map(Util.payNo).join(', ') }), input: t('Reason'), inputReq: true, okLabel: t('Save correction') });
         if (!reason) return; data.replaces = old.id; data.reason = reason;
       }
-      setBusy(true); const p = Store.savePayment(dir, data); setBusy(false);
-      toast(tf('{no} saved', { no: Util.payNo(p) }), 'success');
-      if (andPrint) setPreview(p); else App.back();
+      setBusy(true); const saved = Store.savePayments(dir, data); setBusy(false);
+      toast(tf('{no} saved', { no: saved.map(Util.payNo).join(', ') }), 'success');
+      if (andPrint) setPreview(saved[0]); else App.back();
     }
-    return html`<${Page} title=${old ? tf('Correct {no}', { no: Util.payNo(old) }) : t(M.newLabel)} icon=${M.icon} actions=${html`<${Btn} kind="ghost" icon="arrow-right-short" onClick=${() => App.back()}>${t('Back')}</${Btn}>`}>
+    return html`<${Page} title=${old ? tf('Correct {no}', { no: oldGroup.map(Util.payNo).join(', ') }) : t(M.newLabel)} icon=${M.icon} actions=${html`<${Btn} kind="ghost" icon="arrow-right-short" onClick=${() => App.back()}>${t('Back')}</${Btn}>`}>
       ${old && html`<div class="alert alert-yellow"><${Ico} n="info-circle" /> ${t('Correcting keeps the original entry on record as cancelled, and saves this as a new entry.')}</div>`}
       <div class="form-grid"><div class="form-main">
         <${Card} title=${t(M.partyLabel)}>
           <div class="grid-2"><${Field} label=${t(M.partyLabel)} req span="2"><${PartyPicker} kind=${M.kind} value=${f.partyId} onChange=${(v) => setF({ ...f, partyId: v })} autoFocus=${!f.partyId} /></${Field}>
-            <${Field} label=${t('Date')}><${DateInp} value=${f.date} onChange=${(v) => setF({ ...f, date: v })} /></${Field}>
-            <${Field} label=${t('Amount')} req><input class="inp num big-num xl" type="number" min="0" value=${f.amount} onInput=${(e) => setF({ ...f, amount: e.target.value })} /></${Field}></div>
-          ${party && bal > 0 && html`<div class="quick"><${Btn} kind="ghost" onClick=${() => setF({ ...f, amount: String(bal) })}>${t('Full balance')} <span class="num">${money(bal)}</span></${Btn}>
-            ${unpaid.length > 0 && html`<${Btn} kind="ghost" onClick=${() => setF({ ...f, amount: String(unpaid[0].x.due) })}>${t('Oldest bill')} <span class="num">${money(unpaid[0].x.due)}</span></${Btn}>`}</div>`}
+            <${Field} label=${t('Date')}><${DateInp} value=${f.date} onChange=${(v) => setF({ ...f, date: v })} /></${Field}></div>
         </${Card}>
-        <${Card} title=${t('Payment details')}><${PaymentFields} dir=${dir} value=${f} onChange=${(v) => setF({ ...f, ...v })} /></${Card}>
+        <${Card} title=${t('Payment details')}>
+          <${PayParts} parts=${f.parts} onChange=${(v) => setF({ ...f, parts: v })} dir=${dir}
+            firstQuick=${(setAmt) => party && bal > 0 ? html`<${Btn} kind="ghost" onClick=${() => setAmt(Math.max(0, bal - partsTotal(f.parts.slice(1))))}>${t('Full balance')} <span class="num">${money(bal)}</span></${Btn}>
+              ${unpaid.length > 0 && html`<${Btn} kind="ghost" onClick=${() => setAmt(unpaid[0].x.due)}>${t('Oldest bill')} <span class="num">${money(unpaid[0].x.due)}</span></${Btn}>`}` : ''} />
+        </${Card}>
         ${party && unpaid.length > 0 && html`<${Card} title=${t('Bills this payment will settle (oldest first)')} pad=${false}>
           <${Table} rows=${alloc} columns=${[
             { label: t('No.'), render: (r) => html`<span class="num">${Util.docNo(M.kind, r.d)}</span>` }, { label: t('Date'), render: (r) => html`<${D} v=${r.d.date} />` },
@@ -91,6 +94,7 @@
       <aside class="form-side"><div class="totals card">
         <div class="tot-row"><span>${t('Current balance')}</span><span class="num">${money(bal)}</span></div>
         <div class="tot-row big"><span>${t(dir === 'in' ? 'Received' : 'Paid')}</span><b class="num">${money(amt)}</b></div>
+        ${f.parts.filter((p) => +p.amount > 0).length > 1 && f.parts.filter((p) => +p.amount > 0).map((p) => html`<div class="tot-row sub"><span>— ${nm(Store.method(p.method))}</span><span class="num">${money(+p.amount)}</span></div>`)}
         <div class="tot-row grand"><span>${t('Balance after')}</span><b class="num">${money(bal - amt)}</b></div>
         <div class="side-actions">
           <${Btn} kind="primary" size="lg" block icon="printer" onClick=${() => save(true)} disabled=${busy}>${t('Save and print')}</${Btn}>
@@ -101,29 +105,36 @@
     </${Page}>`;
   }
 
-  /* payment detail modal (opened from anywhere) */
+  /* payment detail modal (opened from anywhere). A payment taken in parts shows, prints, cancels and corrects as one. */
   function PaymentModal({ id, onClose }) {
     const s = useStore(); const p = s.payments.find((x) => x.id === id);
     const [preview, setPreview] = useState(false);
     if (!p) return null;
     const M = META[p.dir]; const party = Store.party(M.kind, p.partyId);
+    const grp = Store.payGroup(p); const multi = grp.length > 1;
+    const nos = grp.map(Util.payNo).join(', ');
+    const sum = grp.filter((x) => x.status === p.status).reduce((a, x) => a + x.amount, 0);
     const doc = p.docId ? (p.dir === 'in' ? s.invoices : s.receipts).find((d) => d.id === p.docId) : null;
     const cancel = async () => {
-      const reason = await ask({ title: tf('Cancel {no}?', { no: Util.payNo(p) }), body: t('The entry stays on record marked as cancelled and the balance is reversed.'), input: t('Reason'), inputReq: true, danger: true, okLabel: t('Cancel entry') });
+      const reason = await ask({ title: tf('Cancel {no}?', { no: nos }), body: t('The entry stays on record marked as cancelled and the balance is reversed.') + (multi ? ' ' + t('All parts of this payment are cancelled together.') : ''), input: t('Reason'), inputReq: true, danger: true, okLabel: t('Cancel entry') });
       if (reason) { Store.cancelPayment(p.id, reason); toast(t('Entry cancelled'), 'success'); }
     };
     const row = (k, v) => v ? html`<div class="kv"><span>${t(k)}</span><b>${v}</b></div>` : null;
-    return html`<${Modal} title=${t(M.one) + ' ' + Util.payNo(p)} onClose=${onClose} footer=${html`
+    const details = (x) => html`${row('Payment method', nm(Store.method(x.method)))}${row('Transaction ID / reference', x.ref && html`<span class="num">${x.ref}</span>`)}
+      ${row('From account', x.fromAcc)}${row('To account', x.toAcc)}${row('Handled by', x.handledBy)}${row('Paid on behalf of / by', x.onBehalf)}${row('Note', x.note)}`;
+    return html`<${Modal} title=${t(M.one) + ' ' + nos} onClose=${onClose} footer=${html`
       ${p.status !== 'cancelled' && html`<${Btn} kind="danger-ghost" icon="x-circle" onClick=${cancel}>${t('Cancel entry')}</${Btn}>
-        <${Btn} icon="pencil-square" onClick=${() => { onClose(); nav(M.route + '-new', { replaces: p.id }); }}>${t('Correct')}</${Btn}>`}<span class="grow"></span>
+        <${Btn} icon="pencil-square" onClick=${() => { onClose(); nav(M.route + '-new', { replaces: grp[0].id }); }}>${t('Correct')}</${Btn}>`}<span class="grow"></span>
       <${Btn} kind="ghost" onClick=${onClose}>${t('Back')}</${Btn}><${Btn} kind="primary" icon="printer" onClick=${() => setPreview(true)}>${t('Print')}</${Btn}>`}>
       ${p.status === 'cancelled' && html`<div class="alert alert-red">${t('Cancelled')} <${D} v=${p.cancelDate} /> — ${p.cancelReason}
         ${p.replacedBy && html` · <a onClick=${() => App.openPayment(p.replacedBy)}>${t('Open replacement')}</a>`}</div>`}
       ${p.replaces && html`<div class="alert alert-yellow"><${Ico} n="arrow-repeat" /> ${t('This entry replaces')} <a onClick=${() => App.openPayment(p.replaces)}>${(() => { const o = s.payments.find((x) => x.id === p.replaces); return o ? Util.payNo(o) : ''; })()}</a></div>`}
-      <div class="amount-hero"><span class="muted">${t(p.dir === 'in' ? 'Received from' : 'Paid to')} <a onClick=${() => { onClose(); nav(M.kind, { id: party.id }); }}><b>${nm(party)}</b></a></span><div class="num">${money(p.amount)}</div></div>
-      <div class="kvs">${row('Date', html`<span class="num">${I18N.dmy(p.date)} ${p.time}</span>`)}${row('Payment method', nm(Store.method(p.method)))}${row('Transaction ID / reference', html`<span class="num">${p.ref}</span>`)}
-        ${row('From account', p.fromAcc)}${row('To account', p.toAcc)}${row('Handled by', p.handledBy)}${row('Paid on behalf of / by', p.onBehalf)}${row('Note', p.note)}
-        ${doc && row('With bill', html`<a class="num" onClick=${() => { onClose(); nav(META[p.dir].kind === 'customer' ? 'sales-view' : 'receipts-view', { id: doc.id }); }}>${Util.docNo(M.kind, doc)}</a>`)}</div>
+      <div class="amount-hero"><span class="muted">${t(p.dir === 'in' ? 'Received from' : 'Paid to')} <a onClick=${() => { onClose(); nav(M.kind, { id: party.id }); }}><b>${nm(party)}</b></a></span><div class="num">${money(sum)}</div>
+        ${multi && html`<div class="muted small">${grp.map((x) => nm(Store.method(x.method)) + ' ' + money(x.amount)).join(' + ')}</div>`}</div>
+      <div class="kvs">${row('Date', html`<span class="num">${I18N.dmy(p.date)} ${p.time}</span>`)}
+        ${doc && row('With bill', html`<a class="num" onClick=${() => { onClose(); nav(META[p.dir].kind === 'customer' ? 'sales-view' : 'receipts-view', { id: doc.id }); }}>${Util.docNo(M.kind, doc)}</a>`)}
+        ${!multi && details(p)}</div>
+      ${multi && grp.map((x, i) => html`<div class="pay-part multi"><div class="pay-part-head"><b>${tf('Payment {n}', { n: i + 1 })} — <span class="num">${Util.payNo(x)}</span></b><b class="num">${money(x.amount)}</b></div><div class="kvs">${details(x)}</div></div>`)}
       ${preview && html`<${PrintPreview} type=${M.printType} obj=${p} onClose=${() => setPreview(false)} />`}
     </${Modal}>`;
   }

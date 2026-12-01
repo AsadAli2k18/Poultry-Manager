@@ -5,7 +5,7 @@ const out = { checks: {} };
 const ok = (name, cond, extra) => { out.checks[name] = cond ? 'ok' : 'FAIL' + (extra !== undefined ? ' ' + JSON.stringify(extra) : ''); };
 const typeIn = (el, v) => { el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })); };
 const main = () => document.querySelector('.main:not([hidden])') || document.querySelector('.main');
-const btn = (txt) => { const b = [...main().querySelectorAll('button')].find((x) => x.textContent.trim().startsWith(txt)); if (!b) throw new Error('No button "' + txt + '" | ' + JSON.stringify(out.checks)); return b; };
+const btn = (txt) => { const all = [...main().querySelectorAll('button')]; const b = all.find((x) => x.textContent.trim() === txt) || all.find((x) => x.textContent.trim().startsWith(txt)); if (!b) throw new Error('No button "' + txt + '" | ' + JSON.stringify(out.checks)); return b; };
 I18N.setLang('en');
 const pw = document.querySelector('.login input[type=password]');
 if (pw) { typeIn(pw, '1234'); await wait(150); document.querySelector('.login form, form.login-card').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); await wait(300); }

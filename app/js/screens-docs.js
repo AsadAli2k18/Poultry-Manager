@@ -1,7 +1,7 @@
 /* Sale invoices and stock receipts: list, new/correct form, view. kind = 'customer' (sale) | 'vendor' (stock receipt) */
 (function () {
   'use strict';
-  const { html, useState, useMemo, useStore, Ico, Num, Qty, D, Btn, Field, Badge, toast, confirmBox, ask, Page, Card, Table, Seg, Search, DateInp, usePeriod, PeriodFilter, NoRange, inNoRange, PartyPicker, ItemSelect, PaymentFields, emptyPayment, paymentValid, PrintPreview, Kpi } = UI;
+  const { html, useState, useMemo, useStore, Ico, Num, Qty, D, Btn, Field, Badge, toast, confirmBox, ask, Page, Card, Table, Seg, Search, DateInp, usePeriod, PeriodFilter, NoRange, inNoRange, PartyPicker, ItemSelect, PaymentFields, emptyPayment, paymentValid, PayParts, newPart, partsTotal, partsError, PrintPreview, Kpi } = UI;
   const { t, tf, nm, money, qty } = I18N;
   const nav = (...a) => App.nav(...a);
   const META = {
@@ -72,7 +72,6 @@
 
   /* ---------------- form ---------------- */
   const newLine = () => ({ key: Store.uid(), itemId: '', qty: '', rate: '' });
-  const newPart = (method) => ({ key: Store.uid(), amount: '', ...emptyPayment(), ...(method ? { method } : {}) });
   // a draft from before split payments kept one amount + one payment
   const draftParts = (dr) => (Array.isArray(dr.payments) && dr.payments.length ? dr.payments.map((x) => ({ ...newPart(), ...x, key: Store.uid(), amount: x.amount ? String(x.amount) : '' }))
     : dr.paidNow ? [{ ...newPart(), ...(dr.payment || {}), amount: String(dr.paidNow) }] : [newPart()]);
@@ -109,10 +108,7 @@
     const total = Math.round(lines.reduce((a, l) => a + (+l.qty || 0) * (+l.rate || 0), 0));
     const prevBal = party ? Store.balance(kind, party.id) - (old && Store.active(old) ? Store.total(old) : 0) : 0;
     const parts = f.parts;
-    const paid = Math.round(parts.reduce((a, p) => a + (+p.amount || 0), 0));
-    const setPart = (i, patch) => setF((o) => { const ps = o.parts.slice(); ps[i] = { ...ps[i], ...patch }; return { ...o, parts: ps }; });
-    const restFor = (i) => Math.max(0, total - parts.reduce((a, p, j) => a + (j === i ? 0 : +p.amount || 0), 0));
-    const addPart = () => set('parts', [...parts, { ...newPart(Store.method(parts[parts.length - 1].method).cash ? 'online' : 'cash'), amount: restFor(-1) ? String(restFor(-1)) : '' }]);
+    const paid = partsTotal(parts);
     const newBal = prevBal + total - paid;
     const stockWarn = isC ? lines.filter((l) => l.itemId && +l.qty > Store.stockOf(l.itemId) + (old ? old.lines.filter((x) => x.itemId === l.itemId).reduce((a, x) => a + +x.qty, 0) : 0)) : [];
 
@@ -122,7 +118,7 @@
       const good = lines.filter((l) => l.itemId && +l.qty > 0);
       if (!good.length) return toast(t('Add at least one item with quantity'), 'error');
       if (!farm && good.some((l) => !(+l.rate > 0))) return toast(t('Enter the rate for every item'), 'error');
-      for (const pp of parts) { if (+pp.amount > 0) { const err = UI.paymentValid(pp); if (err) return toast(err, 'error'); } else if (+pp.amount < 0) return toast(t('Enter the amount'), 'error'); }
+      if (!farm) { const err = partsError(parts); if (err) return toast(err, 'error'); }
       const payments = farm ? [] : parts.filter((pp) => +pp.amount > 0).map(({ key, ...pp }) => ({ ...pp, amount: +pp.amount }));
       const data = { ...f, lines: good, payments, paidNow: paid };
       delete data.parts;
@@ -181,17 +177,7 @@
             <div class="pad"><${Btn} kind="ghost" icon="plus-circle" onClick=${() => set('lines', [...lines, newLine()])}>${t('Add another item')}</${Btn}></div>
           </${Card}>
           ${!farm && html`<${Card} title=${t(isC ? 'Amount received now' : 'Amount paid now')}>
-            ${parts.map((pp, i) => html`<div class=${'pay-part' + (parts.length > 1 ? ' multi' : '')} key=${pp.key}>
-              ${parts.length > 1 && html`<div class="pay-part-head"><b>${tf('Payment {n}', { n: i + 1 })} — ${nm(Store.method(pp.method))}</b>
-                <button class="icon-btn" title=${t('Remove this payment')} onClick=${() => set('parts', parts.filter((_, j) => j !== i))}><${Ico} n="trash3" /></button></div>`}
-              <div class="grid-2"><${Field} label=${t('Amount')} hint=${i === 0 ? t('Leave empty if on credit') : ''}><input class="inp num big-num" type="number" min="0" value=${pp.amount} onInput=${(e) => setPart(i, { amount: e.target.value })} /></${Field}>
-                <div class="quick">${total > 0 && restFor(i) > 0 && restFor(i) !== +pp.amount && html`<${Btn} kind="ghost" onClick=${() => setPart(i, { amount: String(restFor(i)) })}>${t(parts.length > 1 ? 'Rest of the bill' : 'Full bill amount')} <span class="num">${money(restFor(i))}</span></${Btn}>`}</div></div>
-              ${+pp.amount > 0 && html`<${PaymentFields} dir=${isC ? 'in' : 'out'} value=${pp} onChange=${(v) => setPart(i, v)} />`}
-            </div>`)}
-            ${paid > 0 && html`<div class="pay-split-row"><${Btn} kind="ghost" icon="plus-circle" onClick=${addPart}>${t('Add another payment method')}</${Btn}>
-              <span class="muted small">${t('For example part cash, part online. Each part keeps its own method and TID, and all print on this bill.')}</span></div>`}
-            ${parts.filter((pp) => +pp.amount > 0).length > 1 && html`<div class="alert alert-teal"><${Ico} n="cash-stack" /> ${t(isC ? 'Received now' : 'Paid now')}: <b class="num">${money(paid)}</b> =
-              ${parts.filter((pp) => +pp.amount > 0).map((pp) => nm(Store.method(pp.method)) + ' ' + money(+pp.amount)).join(' + ')}</div>`}
+            <${PayParts} parts=${parts} onChange=${(v) => set('parts', v)} dir=${isC ? 'in' : 'out'} target=${total} firstHint=${t('Leave empty if on credit')} />
           </${Card}>`}
           <${Card} title=${t('Note')}><input class="inp" value=${f.note} onInput=${(e) => set('note', e.target.value)} placeholder=${t('Optional')} /></${Card}>
         </div>

@@ -577,6 +577,11 @@
   }
 
   const payRef = (p) => (p.dir === 'in' ? 'RC-' : 'VP-') + p.no;
+  // the parts of a payment taken in several methods (just [p] when it was one payment), in the order they were saved
+  function payGroup(p) {
+    if (!p || !p.group) return p ? [p] : [];
+    return S.payments.filter((x) => x.group === p.group).sort((a, b) => a.seq - b.seq);
+  }
   // payment parts taken with a bill: data.payments [{amount, method, ref…}], or the older single paidNow + payment
   function payParts(data) {
     if (Array.isArray(data.payments)) return data.payments.filter((x) => +x.amount > 0).map(({ key, ...x }) => x);
@@ -600,7 +605,8 @@
       }
       list.push(doc);
       // paid at the counter, possibly in parts (e.g. 20,000 cash + 20,000 online): one payment per part, all linked to this bill
-      payParts(data).forEach((pp) => A.savePayment(isC ? 'in' : 'out', { ...pp, partyId: data.partyId, amount: +pp.amount, date: data.date, time: doc.time, docId: doc.id }, { silent: true }));
+      const parts = payParts(data); const group = parts.length > 1 ? uid() + uid() : null;
+      parts.forEach((pp) => A.savePayment(isC ? 'in' : 'out', { ...pp, partyId: data.partyId, amount: +pp.amount, date: data.date, time: doc.time, docId: doc.id, group }, { silent: true }));
       audit(data.replaces ? 'correct' : 'create', (isC ? 'INV-' : 'SR-') + doc.no, (isC ? 'Sale invoice' : 'Stock receipt') + (data.replaces ? ' — ' + (data.reason || '') : ''));
       emit();
       return doc;
@@ -637,6 +643,7 @@
         amount: round(+data.amount), method: data.method || 'cash', ref: data.ref || '', fromAcc: data.fromAcc || '', toAcc: data.toAcc || '',
         handledBy: data.handledBy || '', onBehalf: data.onBehalf || '', note: data.note || '', docId: data.docId || (old && old.partyId === data.partyId ? old.docId : null) || null, status: 'active', _ts: Date.now(),
       };
+      if (data.group) p.group = data.group;
       if (old) {
         if (active(old)) { old.status = 'cancelled'; old.cancelDate = today(); old.cancelReason = (data.reason || 'Corrected') + ' → ' + payRef(p); old.replacedBy = p.id; }
         p.replaces = old.id;
@@ -649,10 +656,29 @@
     isDuplicatePayment(dir, data) {
       return recentDuplicate(S.payments, (p) => p.dir === dir && p.partyId === data.partyId && p.amount === round(+data.amount) && active(p));
     },
+    /* A recovery / vendor payment taken in parts (e.g. 20,000 cash + 20,000 online): one payment per part, tied by a group id.
+     * data = { partyId, date, parts: [{amount, method, ref…}], replaces?, reason? }. Correcting replaces the whole old group. */
+    savePayments(dir, data) {
+      const parts = (data.parts || []).filter((x) => +x.amount > 0).map(({ key, ...x }) => x);
+      if (!parts.length) return [];
+      const old = data.replaces ? byId(S.payments, data.replaces) : null;
+      const oldGroup = old ? payGroup(old) : [];
+      const group = parts.length > 1 ? uid() + uid() : null;
+      const docId = old && old.partyId === data.partyId ? old.docId || null : null; // a payment taken with a bill stays with that bill
+      const saved = parts.map((pp, i) => A.savePayment(dir, { ...pp, partyId: data.partyId, date: data.date, amount: +pp.amount, group, docId,
+        ...(i === 0 && old ? { replaces: old.id, reason: data.reason } : {}) }, { silent: true }));
+      oldGroup.filter((o) => o.id !== old.id && active(o)).forEach((o) => { o.status = 'cancelled'; o.cancelDate = today(); o.cancelReason = (data.reason || 'Corrected') + ' → ' + payRef(saved[0]); o.replacedBy = saved[0].id; });
+      emit();
+      return saved;
+    },
     cancelPayment(id, reason) {
       const p = byId(S.payments, id); if (!p || !active(p)) return;
-      p.status = 'cancelled'; p.cancelDate = today(); p.cancelTime = nowTime(); p.cancelSeq = nextSeq(); p.cancelReason = reason;
-      audit('cancel', payRef(p), reason); emit();
+      // a payment taken in parts is cancelled as a whole
+      payGroup(p).filter(active).forEach((x) => {
+        x.status = 'cancelled'; x.cancelDate = today(); x.cancelTime = nowTime(); x.cancelSeq = nextSeq(); x.cancelReason = reason;
+        audit('cancel', payRef(x), reason);
+      });
+      emit();
     },
     saveExpense(data) {
       const e = { id: uid() + uid(), no: ++S.counters.expense, date: data.date, time: nowTime(), categoryId: data.categoryId, amount: round(+data.amount), method: data.method || 'cash', desc: data.desc || '', status: 'active' };
@@ -775,7 +801,7 @@
     desktop: DESK, get info() { return INFO; },
     today, nowTime, addDays, dow, lineTotal, uid, photoSrc,
     item, party, partyOf, method, category, total, active, docParty,
-    stockOf, stockCard, avgCost, balance, ledger, billBalance, dayAccount, docStatus, summary, creditList, stockLosses,
+    stockOf, stockCard, avgCost, balance, ledger, billBalance, dayAccount, payGroup, docStatus, summary, creditList, stockLosses,
     ...A,
   };
 })();
