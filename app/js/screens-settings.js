@@ -104,6 +104,7 @@
           ${chk('showBalance', 'Balance section (previous, this bill, received, current)')}
           <p class="muted small">${t('Can also be turned off for a single bill when printing.')}</p>
           <label class="check"><input type="checkbox" checked=${!!cfg.showPayDetails} onChange=${(e) => set('showPayDetails', e.target.checked)} /> <span>${t('Payment details (method, TID…)')}</span></label>
+          ${(type === 'recovery' || type === 'payment') && html`<label class="check"><input type="checkbox" checked=${cfg.showDay !== false} onChange=${(e) => set('showDay', e.target.checked)} /> <span>${t("Today's account (bills, kg and payments of the day)")}</span></label>`}
         </${Card}>
         <${Card} title=${t('Footer')}>
           ${txt('note_ur', 'Footer note', true)}${txt('note_en', 'Footer note', false)}
@@ -111,6 +112,7 @@
         </${Card}>`
       : html`<${Card} title=${t('Show on the document')}>
         ${type === 'sale' && chk('showBalance', 'Balance section (previous, this bill, received, current)')}
+        ${(type === 'recovery' || type === 'payment') && html`<label class="check"><input type="checkbox" checked=${cfg.showDay !== false} onChange=${(e) => set('showDay', e.target.checked)} /> <span>${t("Today's account (bills, kg and payments of the day)")}</span></label>`}
         <div class="toggles">${TOGGLES.map(([k, l]) => html`<label class="check"><input type="checkbox" checked=${!!cfg[k]} onChange=${(e) => set(k, e.target.checked)} /> <span>${t(l)}</span></label>`)}</div>
         ${txt('footer_ur', 'Footer text', true)}${txt('footer_en', 'Footer text', false)}
       </${Card}>`}

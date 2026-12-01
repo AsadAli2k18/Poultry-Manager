@@ -238,8 +238,8 @@
     return {
       sale: { ...base },
       receipt: { ...base, template: 'modern', paper: 'A5', accent: '#0E7C74', footer_ur: 'مال وصول کیا', footer_en: 'Goods received' },
-      recovery: { ...base, paper: 'A6', template: 'minimal', footer_ur: 'رقم وصول پائی', footer_en: 'Payment received with thanks' },
-      payment: { ...base, paper: 'A6', template: 'minimal', accent: '#4F46E5', footer_ur: 'ادائیگی واؤچر', footer_en: 'Payment voucher' },
+      recovery: { ...base, showDay: true, paper: 'A6', template: 'minimal', footer_ur: 'رقم وصول پائی', footer_en: 'Payment received with thanks' },
+      payment: { ...base, showDay: true, paper: 'A6', template: 'minimal', accent: '#4F46E5', footer_ur: 'ادائیگی واؤچر', footer_en: 'Payment voucher' },
       report: { ...base, template: 'modern', paper: 'A4', accent: '#4F46E5', footer_ur: '', footer_en: '' },
     };
   }
@@ -411,6 +411,25 @@
     prev = round(prev);
     return { prev, total: tot, received, after: round(prev + tot - received) };
   }
+  /* One party's account for one day, as of a payment (reprints show that moment, not today):
+   * the day's bills (count, quantity per item, amount), every payment that day, and the balance left.
+   * opening + bills - paid = remaining, and remaining equals the ledger balance after that payment. */
+  function dayAccount(kind, id, date, payId) {
+    const lg = ledger(kind, id);
+    let idx = payId ? lg.rows.findIndex((r) => r.kind === 'pay' && r.pay.id === payId) : -1;
+    if (idx < 0) { idx = -1; lg.rows.forEach((r, i) => { if (r.date <= date) idx = i; }); }
+    const rows = lg.rows.slice(0, idx + 1).filter((r) => r.date === date);
+    const docs = rows.filter((r) => r.kind === 'doc' && active(r.doc)).map((r) => r.doc);
+    const pays = rows.filter((r) => r.kind === 'pay' && active(r.pay)).map((r) => r.pay);
+    const byItem = {};
+    docs.forEach((d) => d.lines.forEach((l) => { const b = byItem[l.itemId] || (byItem[l.itemId] = { item: item(l.itemId), qty: 0, amount: 0 }); b.qty = r2(b.qty + +l.qty); b.amount += l.qty * l.rate; }));
+    const items = Object.values(byItem).map((b) => ({ ...b, amount: round(b.amount) }));
+    const kg = r2(items.filter((b) => !b.item || b.item.unit === 'kg').reduce((s, b) => s + b.qty, 0));
+    const billsTotal = round(docs.reduce((s, d) => s + total(d), 0));
+    const paidTotal = round(pays.reduce((s, p) => s + p.amount, 0));
+    const remaining = idx >= 0 ? lg.rows[idx].balance : lg.opening;
+    return { date, docs, pays, items, kg, billsTotal, paidTotal, remaining, opening: round(remaining - billsTotal + paidTotal) };
+  }
   function ledger(kind, id, from, to) {
     const p = party(kind, id);
     const ev = [];
@@ -558,6 +577,11 @@
   }
 
   const payRef = (p) => (p.dir === 'in' ? 'RC-' : 'VP-') + p.no;
+  // payment parts taken with a bill: data.payments [{amount, method, ref…}], or the older single paidNow + payment
+  function payParts(data) {
+    if (Array.isArray(data.payments)) return data.payments.filter((x) => +x.amount > 0).map(({ key, ...x }) => x);
+    return +data.paidNow > 0 ? [{ ...(data.payment || {}), amount: +data.paidNow }] : [];
+  }
   const A = {
     saveDoc(kind, data, opts = {}) {
       const isC = kind === 'customer';
@@ -575,9 +599,8 @@
         S.payments.forEach((p) => { if (p.docId === data.replaces && p.partyId === data.partyId) p.docId = doc.id; });
       }
       list.push(doc);
-      if (+data.paidNow > 0) {
-        A.savePayment(isC ? 'in' : 'out', { ...data.payment, partyId: data.partyId, amount: +data.paidNow, date: data.date, docId: doc.id }, { silent: true });
-      }
+      // paid at the counter, possibly in parts (e.g. 20,000 cash + 20,000 online): one payment per part, all linked to this bill
+      payParts(data).forEach((pp) => A.savePayment(isC ? 'in' : 'out', { ...pp, partyId: data.partyId, amount: +pp.amount, date: data.date, time: doc.time, docId: doc.id }, { silent: true }));
       audit(data.replaces ? 'correct' : 'create', (isC ? 'INV-' : 'SR-') + doc.no, (isC ? 'Sale invoice' : 'Stock receipt') + (data.replaces ? ' — ' + (data.reason || '') : ''));
       emit();
       return doc;
@@ -593,7 +616,7 @@
         id: d ? d.id : uid() + uid(), kind, savedAt: today() + ' ' + nowTime(),
         date: data.date || today(), partyId: data.partyId || '', note: data.note || '',
         lines: (data.lines || []).filter((l) => l.itemId || l.qty || l.rate).map((l) => ({ itemId: l.itemId || '', qty: l.qty === '' ? '' : +l.qty || 0, rate: l.rate === '' ? '' : +l.rate || 0 })),
-        paidNow: data.paidNow || '', payment: data.payment || null, vendorBillNo: data.vendorBillNo || '', vehicle: data.vehicle || '',
+        paidNow: data.paidNow || '', payment: data.payment || null, payments: Array.isArray(data.payments) ? data.payments.map((x) => ({ ...x })) : null, vendorBillNo: data.vendorBillNo || '', vehicle: data.vehicle || '',
         photo: data.photo ? storePhoto(data.photo) : '', replaces: data.replaces || null,
       };
       if (d) Object.assign(d, rec); else S.drafts.push(rec);
@@ -752,7 +775,7 @@
     desktop: DESK, get info() { return INFO; },
     today, nowTime, addDays, dow, lineTotal, uid, photoSrc,
     item, party, partyOf, method, category, total, active, docParty,
-    stockOf, stockCard, avgCost, balance, ledger, billBalance, docStatus, summary, creditList, stockLosses,
+    stockOf, stockCard, avgCost, balance, ledger, billBalance, dayAccount, docStatus, summary, creditList, stockLosses,
     ...A,
   };
 })();

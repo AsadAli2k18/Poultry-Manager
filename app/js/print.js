@@ -132,6 +132,62 @@ tfoot td{font-weight:700;border-top:2px solid #333;background:#f2f2f2}
     return `<div class="pay">${row('Method', N(cfg, m))}${row('Transaction ID', `<span class="num">${esc(p.ref)}</span>`.replace('<span class="num"></span>', ''))}
       ${row('From account', esc(p.fromAcc))}${row('To account', esc(p.toAcc))}${row('Handled by', esc(p.handledBy))}${row('Paid on behalf of / by', esc(p.onBehalf))}${row('Note', esc(p.note))}</div>`;
   }
+  /* "Received" rows for a bill paid at the counter. Paid in parts (e.g. cash + online): one row per method, then the total.
+   * row(label, value, strong) gives the markup for one row (A-size totals box or thermal key-value line). */
+  function recvRows(cfg, linked, sum, label, totalLabel, row) {
+    const t = L(cfg);
+    if (linked.length <= 1) return row(t(label), money(sum));
+    return linked.map((p) => row(t(label) + ' — ' + N(cfg, Store.method(p.method)) + (p.ref ? ' <span class="num small">' + esc(p.ref) + '</span>' : ''), money(p.amount))).join('')
+      + row(t(totalLabel), money(sum), true);
+  }
+  const rowA = (k, v, strong) => (strong ? `<div><b>${k}</b><b class="num">${v}</b></div>` : `<div><span>${k}</span><span class="num">${v}</span></div>`);
+  const rowT = (k, v, strong) => `<div class="kv${strong ? ' b' : ''}"><span>${k}</span><span class="num">${v}</span></div>`;
+  const payNoOf = (p, isIn) => { const d = p.docId ? (isIn ? Store.s.invoices : Store.s.receipts).find((x) => x.id === p.docId) : null; return d ? (isIn ? '#' : 'SR-') + d.no : (isIn ? 'RC-' : 'VP-') + p.no; };
+
+  /* Today's account on a recovery receipt / payment voucher: the day's bills (kg per item), every payment that day,
+   * and what is left, as of this payment. Thermal and A-size versions. */
+  function dayThermal(cfg, p) {
+    const t = L(cfg); const isIn = p.dir === 'in'; const kind = isIn ? 'customer' : 'vendor';
+    const da = Store.dayAccount(kind, p.partyId, p.date, p.id);
+    let b = `<div class="sep2"></div><div class="title">${t("Today's account")} · <span class="num">${fmtDate(p.date, cfg.dateFmt, cfg.lang)}</span></div>`;
+    if (da.docs.length) {
+      b += `<div class="kv small"><span>${t(isIn ? 'Bills today' : 'Stock receipts today')}</span><span class="num">${da.docs.map((d) => (isIn ? '#' : 'SR-') + d.no).join(', ')}</span></div>`;
+      b += da.items.map((x) => `<div class="kv blk"><span>${N(cfg, x.item)}</span><span class="num">${kg2(x.qty)} ${esc(x.item ? x.item.unit : 'kg')} · ${money(x.amount)}</span></div>`).join('');
+      b += `<div class="kv b"><span>${t('Total quantity')}</span><span class="num">${kg2(da.kg)} kg</span></div>`;
+      b += `<div class="kv b"><span>${t(isIn ? 'Bills total' : 'Stock total')}</span><span class="num">${money(da.billsTotal)}</span></div>`;
+    } else b += `<div class="small c">${t(isIn ? 'No bills today' : 'No stock received today')}</div>`;
+    b += '<div class="sep"></div>';
+    b += da.pays.map((x) => `<div class="kv small blk${x.id === p.id ? ' b' : ''}"><span><span class="num">${payNoOf(x, isIn)}</span> ${N(cfg, Store.method(x.method))}${x.ref ? ' <span class="num">' + esc(x.ref) + '</span>' : ''}</span><span class="num">${money(x.amount)}</span></div>`).join('');
+    b += `<div class="kv b"><span>${t(isIn ? 'Received today' : 'Paid today')}</span><span class="num">${money(da.paidTotal)}</span></div>`;
+    if (cfg.showBalance !== false) {
+      b += `<div class="sep"></div><div class="bal blk">
+        <div class="kv"><span>${t('Balance at start of day')}</span><span class="num">${money(da.opening)}</span></div>
+        <div class="kv"><span>+ ${t(isIn ? 'Bills today' : 'Stock receipts today')}</span><span class="num">${money(da.billsTotal)}</span></div>
+        <div class="kv"><span>− ${t(isIn ? 'Received today' : 'Paid today')}</span><span class="num">${money(da.paidTotal)}</span></div>
+        <div class="kv now"><span>${t('Remaining balance')}</span><span class="num">${money(da.remaining)}</span></div></div>`;
+    }
+    return b;
+  }
+  function dayA(cfg, p) {
+    const t = L(cfg); const isIn = p.dir === 'in'; const kind = isIn ? 'customer' : 'vendor';
+    const da = Store.dayAccount(kind, p.partyId, p.date, p.id);
+    let b = `<div class="sec">${t("Today's account")} — <span class="num">${dmy(p.date)}</span></div>`;
+    if (da.docs.length) {
+      b += `<table><thead><tr><th>${t('Item')}</th><th class="r">${t('Quantity')}</th><th class="r">${t('Amount')}</th></tr></thead><tbody>
+        ${da.items.map((x) => `<tr><td>${N(cfg, x.item)}</td><td class="r num">${qty(x.qty)} ${t(x.item ? x.item.unit : 'kg')}</td><td class="r num">${money(x.amount)}</td></tr>`).join('')}</tbody>
+        <tfoot><tr><td>${t(isIn ? 'Bills today' : 'Stock receipts today')}: <span class="num">${da.docs.map((d) => (isIn ? '#' : 'SR-') + d.no).join(', ')}</span></td><td class="r num">${qty(da.kg)} kg</td><td class="r num">${money(da.billsTotal)}</td></tr></tfoot></table>`;
+    } else b += `<div class="muted">${t(isIn ? 'No bills today' : 'No stock received today')}</div>`;
+    b += `<table><thead><tr><th>${t('No.')}</th><th>${t('Method')}</th><th>${t('Reference')}</th><th class="r">${t('Amount')}</th></tr></thead><tbody>
+      ${da.pays.map((x) => `<tr${x.id === p.id ? ' style="font-weight:700"' : ''}><td class="num">${payNoOf(x, isIn)}</td><td>${N(cfg, Store.method(x.method))}</td><td class="num">${esc(x.ref || '')}</td><td class="r num">${money(x.amount)}</td></tr>`).join('')}</tbody>
+      <tfoot><tr><td colspan="3">${t(isIn ? 'Received today' : 'Paid today')}</td><td class="r num">${money(da.paidTotal)}</td></tr></tfoot></table>`;
+    if (cfg.showPrev || cfg.showNewBal) {
+      b += `<div class="tot">${cfg.showPrev ? `<div><span>${t('Balance at start of day')}</span><span class="num">${money(da.opening)}</span></div>
+        <div><span>+ ${t(isIn ? 'Bills today' : 'Stock receipts today')}</span><span class="num">${money(da.billsTotal)}</span></div>
+        <div><span>− ${t(isIn ? 'Received today' : 'Paid today')}</span><span class="num">${money(da.paidTotal)}</span></div>` : ''}
+        ${cfg.showNewBal ? `<div class="big"><span>${t('Remaining balance')}</span><span class="num">${money(da.remaining)}</span></div>` : ''}</div>`;
+    }
+    return b;
+  }
   function positionIn(kind, partyId, pred) {
     const lg = Store.ledger(kind, partyId);
     const row = lg.rows.find(pred);
@@ -163,7 +219,7 @@ tfoot td{font-weight:700;border-top:2px solid #333;background:#f2f2f2}
     body += docLines(cfg, doc, cfg.showRate);
     body += `<div class="tot"><div><span>${t('Bill total')}</span><b class="num">${money(tot)}</b></div>
       ${cfg.showPrev ? `<div><span>${t('Previous balance')}</span><span class="num">${money(prev)}</span></div><div><span>${t('Total due')}</span><span class="num">${money(prev + tot)}</span></div>` : ''}
-      ${cfg.showReceived ? `<div><span>${t('Received')}</span><span class="num">${money(received)}</span></div>` : ''}
+      ${cfg.showReceived ? recvRows(cfg, linked, received, 'Received', 'Total received', rowA) : ''}
       ${cfg.showNewBal ? `<div class="big"><span>${t('New balance')}</span><span class="num">${money(newBal)}</span></div>` : ''}</div>`;
     if (cfg.showPayDetails && linked.length) body += linked.map((p) => payBlock(cfg, p)).join('');
     if (doc.note) body += `<div class="muted" style="margin-top:4px">${t('Note')}: ${esc(doc.note)}</div>`;
@@ -251,10 +307,10 @@ td.it{word-break:break-word;width:100%}
       b += `<div class="sep"></div><div class="bal blk">
         <div class="kv"><span>${t('Previous balance')}</span><span class="num">${money(bb.prev)}</span></div>
         <div class="kv"><span>${t('This bill')}</span><span class="num">${money(bb.total)}</span></div>
-        <div class="kv"><span>${t('Received now')}</span><span class="num">${money(bb.received)}</span></div>
+        ${recvRows(cfg, linked, bb.received, 'Received now', 'Total received', rowT)}
         <div class="kv now"><span>${t('Current balance')}</span><span class="num">${money(bb.after)}</span></div></div>`;
-    } else if (bb.received) b += `<div class="kv"><span>${t('Received now')}</span><span class="num">${money(bb.received)}</span></div>`;
-    if (cfg.showPayDetails && linked.length) b += linked.map((p) => thermalPayLine(cfg, p)).join('');
+    } else if (bb.received) b += recvRows(cfg, linked, bb.received, 'Received now', 'Total received', rowT);
+    if (cfg.showPayDetails && linked.length) b += payLines(cfg, linked);
     if (doc.note) b += `<div class="small">${t('Note')}: ${esc(doc.note)}</div>`;
     return thermalPage(cfg, b);
   }
@@ -284,6 +340,8 @@ td.it{word-break:break-word;width:100%}
     if (cols.qty) b += `<div class="kv"><span>${t('Total quantity')}</span><span class="num">${kg2(totQty)} kg</span></div>`;
     return b;
   }
+  // method lines under a thermal bill; a split payment already shows method and TID per part, so only who handled it is added
+  const payLines = (cfg, linked) => (linked.length > 1 ? linked.filter((p) => p.handledBy || p.onBehalf).map((p) => `<div class="small blk">${N(cfg, Store.method(p.method))}: ${esc([p.handledBy, p.onBehalf].filter(Boolean).join(' · '))}</div>`).join('') : linked.map((p) => thermalPayLine(cfg, p)).join(''));
   const thermalPayLine = (cfg, p) => { const t = L(cfg); const m = Store.method(p.method); return `<div class="small blk">${t('Method')}: ${N(cfg, m)}${p.ref ? ` · <span class="num">${esc(p.ref)}</span>` : ''}${p.handledBy ? ` · ${esc(p.handledBy)}` : ''}</div>`; };
   /* footer, developer credit and the page around every thermal receipt */
   function thermalPage(cfg, b) {
@@ -318,10 +376,10 @@ td.it{word-break:break-word;width:100%}
         b += `<div class="sep"></div><div class="bal blk">
           <div class="kv"><span>${t('Previous balance')}</span><span class="num">${money(pos.prev)}</span></div>
           <div class="kv"><span>${t('This bill')}</span><span class="num">${money(tot)}</span></div>
-          <div class="kv"><span>${t('Paid now')}</span><span class="num">${money(paid)}</span></div>
+          ${recvRows(cfg, linked, paid, 'Paid now', 'Total paid', rowT)}
           <div class="kv now"><span>${t('Payable balance')}</span><span class="num">${money(pos.prev + tot - paid)}</span></div></div>`;
-      } else if (paid) b += `<div class="kv"><span>${t('Paid now')}</span><span class="num">${money(paid)}</span></div>`;
-      if (cfg.showPayDetails && linked.length) b += linked.map((p) => thermalPayLine(cfg, p)).join('');
+      } else if (paid) b += recvRows(cfg, linked, paid, 'Paid now', 'Total paid', rowT);
+      if (cfg.showPayDetails && linked.length) b += payLines(cfg, linked);
     }
     if (doc.note) b += `<div class="small">${t('Note')}: ${esc(doc.note)}</div>`;
     return thermalPage(cfg, b);
@@ -346,7 +404,8 @@ td.it{word-break:break-word;width:100%}
       b += kv('From account', esc(p.fromAcc || '')) + kv('To account', esc(p.toAcc || '')) + kv('Handled by', esc(p.handledBy || '')) + kv('Paid on behalf of / by', esc(p.onBehalf || ''));
     }
     if (doc) b += kv('With bill', `<span class="num">${isIn ? '#' : 'SR-'}${doc.no}</span>`);
-    if (cfg.showBalance !== false) {
+    if (cfg.showDay !== false) b += dayThermal(cfg, p);
+    else if (cfg.showBalance !== false) {
       b += `<div class="sep"></div><div class="bal blk">
         <div class="kv"><span>${t('Previous balance')}</span><span class="num">${money(pos.prev)}</span></div>
         <div class="kv"><span>${t(isIn ? 'Received' : 'Paid')}</span><span class="num">${money(p.amount)}</span></div>
@@ -373,7 +432,7 @@ td.it{word-break:break-word;width:100%}
     if (!farm) {
       body += `<div class="tot"><div><span>${t('Bill total')}</span><b class="num">${money(tot)}</b></div>
         ${cfg.showPrev ? `<div><span>${t('Previous balance')}</span><span class="num">${money(pos.prev)}</span></div>` : ''}
-        ${cfg.showReceived ? `<div><span>${t('Paid now')}</span><span class="num">${money(paid)}</span></div>` : ''}
+        ${cfg.showReceived ? recvRows(cfg, linked, paid, 'Paid now', 'Total paid', rowA) : ''}
         ${cfg.showNewBal ? `<div class="big"><span>${t('Payable balance')}</span><span class="num">${money(pos.prev + tot - paid)}</span></div>` : ''}</div>`;
       if (cfg.showPayDetails && linked.length) body += linked.map((p) => payBlock(cfg, p)).join('');
     } else body += `<div class="muted" style="text-align:center">${t('Own farm — quantity only, no payable')}</div>`;
@@ -391,7 +450,8 @@ td.it{word-break:break-word;width:100%}
     if (!Store.active(p)) body += `<div style="text-align:center"><span class="stamp">${t('CANCELLED')}</span></div>`;
     body += `<div class="amount-box"><div class="muted">${t('Amount')} (PKR)</div><div class="n">${money(p.amount)}</div></div>`;
     if (cfg.showPayDetails) body += payBlock(cfg, p);
-    if (cfg.showPrev || cfg.showNewBal) body += `<div class="tot">${cfg.showPrev ? `<div><span>${t('Previous balance')}</span><span class="num">${money(pos.prev)}</span></div>` : ''}
+    if (cfg.showDay !== false) body += dayA(cfg, p);
+    else if (cfg.showPrev || cfg.showNewBal) body += `<div class="tot">${cfg.showPrev ? `<div><span>${t('Previous balance')}</span><span class="num">${money(pos.prev)}</span></div>` : ''}
       ${cfg.showNewBal ? `<div class="big"><span>${t('Remaining balance')}</span><span class="num">${money(pos.after)}</span></div>` : ''}</div>`;
     return wrap(cfg, body + foot(cfg));
   }
