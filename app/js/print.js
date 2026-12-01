@@ -160,7 +160,7 @@ tfoot td{font-weight:700;border-top:2px solid #333;background:#f2f2f2}
       b += `<div class="sep"></div><div class="bal blk">
         <div class="kv"><span>${t('Previous balance')}</span><span class="num">${money(da.opening)}</span></div>
         <div class="kv"><span>+ ${t("Today's bill")}</span><span class="num">${money(da.billsTotal)}</span></div>
-        <div class="kv b"><span>${t('Remaining balance')}</span><span class="num">${money(da.opening + da.billsTotal)}</span></div>
+        <div class="kv b"><span>${t('Total balance')}</span><span class="num">${money(da.opening + da.billsTotal)}</span></div>
         <div class="kv"><span>− ${t(isIn ? 'Received today' : 'Paid today')}</span><span class="num">${money(da.paidTotal)}</span></div>
         <div class="kv now"><span>${t('Balance')}</span><span class="num">${money(da.remaining)}</span></div></div>`;
     }
@@ -179,7 +179,7 @@ tfoot td{font-weight:700;border-top:2px solid #333;background:#f2f2f2}
     if (cfg.showPrev || cfg.showNewBal) {
       b += `${cfg.showPrev ? `<div><span>${t('Previous balance')}</span><span class="num">${money(da.opening)}</span></div>
         <div><span>+ ${t("Today's bill")}</span><span class="num">${money(da.billsTotal)}</span></div>
-        <div><b>${t('Remaining balance')}</b><b class="num">${money(da.opening + da.billsTotal)}</b></div>
+        <div><b>${t('Total balance')}</b><b class="num">${money(da.opening + da.billsTotal)}</b></div>
         <div><span>− ${t(isIn ? 'Received today' : 'Paid today')}</span><span class="num">${money(da.paidTotal)}</span></div>` : ''}
         ${cfg.showNewBal ? `<div class="big"><span>${t('Balance')}</span><span class="num">${money(da.remaining)}</span></div>` : ''}`;
     }

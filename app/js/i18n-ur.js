@@ -284,6 +284,7 @@ window.I18N_UR = {
   'Today\'s account': 'مال کی رقم',
   'Goods amount': 'مال کی رقم',
   'Today\'s bill': 'آج کا بل',
+  'Total balance': 'ٹوٹل بقایا',
   'Today\'s account (bills, kg and payments of the day)': 'آج کا حساب (دن کے بل، کلو اور ادائیگیاں)',
   'Total received': 'کل وصولی',
   'All parts of this payment are cancelled together.': 'اس ادائیگی کے تمام حصے ایک ساتھ منسوخ ہوں گے۔',
