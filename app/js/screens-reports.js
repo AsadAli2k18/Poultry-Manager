@@ -57,27 +57,34 @@
     const net = r.grossProfit - loss - r.expTotal;
     const perKg = (v) => (kgSold > 0 ? money(v / kgSold) : '—');
     const avgRows = kgSold > 0 ? [['Average sale rate per kg', perKg(knownSales)], [withLoss ? 'Average cost per kg (with losses)' : 'Average cost per kg', perKg(cogs + loss)], [withLoss ? 'Average margin per kg (with losses)' : 'Average margin per kg', perKg(knownSales - cogs - loss)]] : [];
-    const k = (label, v, icon, tone) => html`<${Kpi} icon=${icon} tone=${tone} label=${t(label)} value=${money(v)} />`;
+    const k = (label, v, icon, tone, sub) => html`<${Kpi} icon=${icon} tone=${tone} label=${t(label)} value=${money(v)} sub=${sub} />`;
+    const kgSoldAll = r.items.reduce((a, i) => a + i.sold, 0); const kgBought = r.items.reduce((a, i) => a + i.recvRated, 0);
+    const afterLabel = withLoss ? 'Profit after expenses and losses' : 'Profit after expenses';
     const body = html`<div class="kpis kpis-6">
-        ${k('Sales', r.sales, 'receipt', 'brand')}${k('Recoveries', r.recov, 'cash-coin', 'green')}${k('Stock purchases', r.purchases, 'truck', 'teal')}
-        ${k('Paid to vendors', r.paidOut, 'send', 'yellow')}${k('Expenses', r.expTotal, 'wallet2', 'red')}
-        ${html`<${Kpi} icon="graph-up-arrow" tone=${net >= 0 ? 'green' : 'red'} label=${t('Net profit')} value=${money(net)} sub=${r.profitPartial ? t('Partial — some items have no cost') : t('Gross profit') + ': ' + money(r.grossProfit) + (loss ? ' · ' + t('Stock losses') + ': ' + money(loss) : '')} />`}</div>
+        ${k('Sales', r.sales, 'receipt', 'brand', kgSoldAll ? qty(kgSoldAll) + ' kg · ' + t('avg') + ' ' + money(r.sales / kgSoldAll) : '')}
+        ${k('Bought from vendors', r.purchases, 'truck', 'teal', kgBought ? qty(kgBought) + ' kg · ' + t('avg') + ' ' + money(r.purchases / kgBought) : '')}
+        ${html`<${Kpi} icon="graph-up-arrow" tone=${r.grossProfit >= 0 ? 'green' : 'red'} label=${t('Sales profit')} value=${money(r.grossProfit)} sub=${r.profitPartial ? t('Partial — some items have no cost') : t("Sales minus the day's average purchase rate")} />`}
+        ${html`<${Kpi} icon="wallet2" tone=${net >= 0 ? 'green' : 'red'} label=${t(afterLabel)} value=${money(net)} sub=${t('Expenses') + ': ' + money(r.expTotal) + (loss ? ' · ' + t('Stock losses') + ': ' + money(loss) : '')} />`}
+        ${k('Recoveries', r.recov, 'cash-coin', 'green')}${k('Paid to vendors', r.paidOut, 'send', 'yellow')}</div>
       <div class="grid-2 gap">
         <${Card} title=${t('By item')} pad=${false}><${Table} rows=${r.items.filter((i) => i.recv || i.sold || i.adj)} columns=${[
-          { label: t('Item'), render: (i) => nm(i.item) }, { label: t('Received'), num: true, render: (i) => html`<span class="num">${qty(i.recv)}</span>` },
-          { label: t('Sold'), num: true, render: (i) => html`<span class="num">${qty(i.sold)}</span>` }, { label: t('Sales'), num: true, render: (i) => html`<${Num} v=${i.soldAmt} />` },
+          { label: t('Item'), render: (i) => nm(i.item) }, { label: t('Bought kg'), num: true, render: (i) => html`<span class="num">${qty(i.recv)}</span>` },
+          { label: t('Buy rate'), num: true, render: (i) => html`<span class="num">${i.recvRated ? money(i.recvAmt / i.recvRated) : '—'}</span>` },
+          { label: t('Sold kg'), num: true, render: (i) => html`<span class="num">${qty(i.sold)}</span>` },
+          { label: t('Sale rate'), num: true, render: (i) => html`<span class="num">${i.sold ? money(i.soldAmt / i.sold) : '—'}</span>` },
+          { label: t('Sales'), num: true, render: (i) => html`<${Num} v=${i.soldAmt} />` },
           { label: t('Profit'), num: true, render: (i) => (i.costKnown ? html`<${Num} v=${i.profit} cls=${i.profit < 0 ? 'tx-red' : 'tx-credit'} />` : html`<span class="muted small">${t('no cost')}</span>`) }]} /></${Card}>
         <div>
           <${Card} title=${t('How profit is worked out')}>
             ${row(r.profitPartial ? 'Sales of items with a cost' : 'Sales', knownSales)}
             ${row('Cost of goods sold', -cogs)}
-            <div class="kv strong"><span>${t('Gross profit')}</span><b class="num">${money(r.grossProfit)}</b></div>
+            <div class="kv strong"><span>${t('Sales profit')}</span><b class="num">${money(r.grossProfit)}</b></div>
             ${withLoss && row('Stock losses (mortality, weight loss…)', -loss)}
             ${row('Expenses', -r.expTotal)}
-            <div class="kv strong"><span>${t('Net profit')}</span><b class=${'num ' + (net < 0 ? 'tx-red' : 'tx-credit')}>${money(net)}</b></div>
+            <div class="kv strong"><span>${t(afterLabel)}</span><b class=${'num ' + (net < 0 ? 'tx-red' : 'tx-credit')}>${money(net)}</b></div>
             ${avgRows.map(([k, v]) => html`<div class="kv sub"><span>${t(k)}</span><span class="num">${v}</span></div>`)}
             ${r.profitPartial && html`<div class="muted small">${t('Partial — some items have no cost')}: ${r.items.filter((i) => !i.costKnown && i.sold > 0).map((i) => nm(i.item)).join('، ')}</div>`}
-            <div class="muted small">${t('Cost = average purchase rate of the stock on hand on the day of each sale.')}</div></${Card}>
+            <div class="muted small">${t("Cost = that day's average purchase rate from vendors (all receipts of the day). A day with no purchase uses the last day that had one.")}</div></${Card}>
           <${Card} title=${t('Money in and out')}>
             ${row('Recoveries', r.recov)}${Object.keys(r.recovByMethod).map((m) => row('  · ' + nm(Store.method(m)), r.recovByMethod[m], true))}
             ${row('Paid to vendors', -r.paidOut)}${Object.keys(r.paidByMethod).map((m) => row('  · ' + nm(Store.method(m)), -r.paidByMethod[m], true))}
@@ -93,15 +100,15 @@
         </div></div>`;
     const rep = {
       title: 'Summary Report', subtitle: periodText,
-      kpis: [{ k: 'Sales', v: money(r.sales) }, { k: 'Recoveries', v: money(r.recov) }, { k: 'Expenses', v: money(r.expTotal) }, { k: 'Net profit', v: money(net) }],
+      kpis: [{ k: 'Sales', v: money(r.sales) }, { k: 'Bought from vendors', v: money(r.purchases) }, { k: 'Sales profit', v: money(r.grossProfit) }, { k: afterLabel, v: money(net) }],
       sections: [
-        { title: 'By item', columns: [{ label: 'Item' }, { label: 'Received', num: true }, { label: 'Sold', num: true }, { label: 'Sales', num: true }, { label: 'Profit', num: true }],
-          rows: r.items.filter((i) => i.recv || i.sold).map((i) => [Print.esc(nm(i.item)), qty(i.recv), qty(i.sold), money(i.soldAmt), i.costKnown ? money(i.profit) : '—']) },
+        { title: 'By item', columns: [{ label: 'Item' }, { label: 'Bought kg', num: true }, { label: 'Buy rate', num: true }, { label: 'Sold kg', num: true }, { label: 'Sale rate', num: true }, { label: 'Sales', num: true }, { label: 'Profit', num: true }],
+          rows: r.items.filter((i) => i.recv || i.sold).map((i) => [Print.esc(nm(i.item)), qty(i.recv), i.recvRated ? money(i.recvAmt / i.recvRated) : '—', qty(i.sold), i.sold ? money(i.soldAmt / i.sold) : '—', money(i.soldAmt), i.costKnown ? money(i.profit) : '—']) },
         { title: 'Money in and out', columns: [{ label: 'Details' }, { label: 'Amount', num: true }],
           rows: [[t('Recoveries'), money(r.recov)], [t('Stock purchases'), money(r.purchases)], [t('Paid to vendors'), money(r.paidOut)]].concat(Object.keys(r.byCat).map((c) => [t('Expenses') + ' — ' + Print.esc(nm(Store.category(c))), money(r.byCat[c])]))
-            .concat([[t('Gross profit'), money(r.grossProfit)]])
+            .concat([[t('Sales profit'), money(r.grossProfit)]])
             .concat(withLoss ? [[t('Stock losses (mortality, weight loss…)') + (L.rows.length ? ' — ' + qty(L.lossQty) + ' kg' : ''), money(loss)]] : [])
-            .concat([[t('Net profit'), money(net)]]).concat(avgRows.map(([k2, v]) => [t(k2), v]))
+            .concat([[t(afterLabel), money(net)]]).concat(avgRows.map(([k2, v]) => [t(k2), v]))
             .concat([[t('Total receivable'), money(r.receivable)], [t('Total payable'), money(r.payable)]]) },
       ],
     };

@@ -1,11 +1,12 @@
-// Run 8: profit logic, checked against numbers worked out by hand.
-//   day -20  buy 100 kg @ 300                      on hand 100 kg, cost 300
-//   day -15  sell 50 kg @ 350   cost 50 × 300 = 15,000   profit 2,500     on hand 50 kg @ 300
-//   day -10  buy 100 kg @ 400   (50×300 + 100×400) / 150 = 366.67        on hand 150 kg
-//   day -5   mortality 6 kg     6 × 366.67 = 2,200 lost                  on hand 144 kg
-//   day -2   sell 100 kg @ 420  cost 100 × 366.67 = 36,667   profit 5,333
+// Run 8: profit logic, checked against numbers worked out by hand. Cost = the day's average purchase rate
+// (a day without a purchase uses the last day that had one).
+//   day -20  buy 100 kg @ 300
+//   day -15  sell 50 kg @ 350   rate 300: cost 15,000   profit 2,500
+//   day -10  buy 100 kg @ 400
+//   day -5   mortality 6 kg     rate 400: 2,400 lost
+//   day -2   sell 100 kg @ 420  rate 400: cost 40,000   profit 2,000
 //   today    expense 1,000
-//   whole period: sales 59,500, cost 51,667, gross 7,833, losses 2,200, net 4,633
+//   whole period: sales 59,500, cost 55,000, sales profit 4,500, losses 2,400, after expenses and losses 1,100
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const out = { checks: {} };
 const ok = (name, cond, extra) => { out.checks[name] = cond ? 'ok' : 'FAIL' + (extra !== undefined ? ' ' + JSON.stringify(extra) : ''); };
@@ -34,19 +35,19 @@ Store.saveExpense({ date: today, categoryId: Store.s.categories[1].id, amount: 1
 const all = Store.summary(day(-20), today);
 const ci = all.items.find((i) => i.item.id === chicken.id);
 ok('sales', all.sales === 59500, all.sales);
-ok('cost of goods sold', ci.cogs === 51667, ci.cogs);
-ok('gross profit', all.grossProfit === 7833, all.grossProfit);
-ok('stock losses at cost', all.stockLoss === 2200, all.stockLoss);
-ok('net profit = gross − losses − expenses', all.netProfit === 4633, all.netProfit);
+ok('cost of goods sold', ci.cogs === 55000, ci.cogs);
+ok('gross profit', all.grossProfit === 4500, all.grossProfit);
+ok('stock losses at cost', all.stockLoss === 2400, all.stockLoss);
+ok('net profit = gross − losses − expenses', all.netProfit === 1100, all.netProfit);
 ok('expenses untouched by mortality', all.expTotal === 1000, all.expTotal);
 ok('stock left', Store.stockOf(chicken.id) === 44, Store.stockOf(chicken.id));
-ok('current cost per kg', Math.round(Store.avgCost(chicken.id) * 100) === 36667, Store.avgCost(chicken.id));
+ok('current cost per kg', Store.avgCost(chicken.id) === 400, Store.avgCost(chicken.id));
 
 // an early period must not change when later stock is bought dearer
 const early = Store.summary(day(-16), day(-11));
 ok('early period: profit from the rate of that time', early.grossProfit === 2500 && early.netProfit === 2500, [early.grossProfit, early.netProfit]);
 const late = Store.summary(day(-3), today);
-ok('late period: profit at the average of that time', late.grossProfit === 5333 && late.netProfit === 5333 - 1000, [late.grossProfit, late.netProfit]);
+ok('late period: profit at the average of that time', late.grossProfit === 2000 && late.netProfit === 2000 - 1000, [late.grossProfit, late.netProfit]);
 ok('periods add up to the whole', early.grossProfit + late.grossProfit === all.grossProfit);
 
 // summary sales match the Sale Invoices list for the same days
@@ -57,12 +58,12 @@ ok('report sales = sale invoices total', all.sales === listTotal, [all.sales, li
 const wrong = sell(today, 10, 500);
 Store.cancelDoc('customer', wrong.id, 'Wrong customer');
 const afterCancel = Store.summary(day(-20), today);
-ok('cancelled bill changes nothing', afterCancel.sales === 59500 && afterCancel.grossProfit === 7833 && afterCancel.netProfit === 4633, [afterCancel.sales, afterCancel.grossProfit]);
+ok('cancelled bill changes nothing', afterCancel.sales === 59500 && afterCancel.grossProfit === 4500 && afterCancel.netProfit === 1100, [afterCancel.sales, afterCancel.grossProfit]);
 const c1 = sell(today, 4, 430);
 Store.saveDoc('customer', { partyId: cust.id, date: today, lines: [{ itemId: chicken.id, qty: 4, rate: 440 }], paidNow: 0, payment: { method: 'cash' }, replaces: c1.id, reason: 'Rate' });
 const afterFix = Store.summary(day(-20), today);
 const extraCost = Math.round(4 * Store.avgCost(chicken.id));
-ok('corrected bill counted once at the new rate', afterFix.sales === 59500 + 1760 && afterFix.grossProfit === Math.round(59500 + 1760 - 51666.6667 - 4 * Store.avgCost(chicken.id)), [afterFix.sales, afterFix.grossProfit, extraCost]);
+ok('corrected bill counted once at the new rate', afterFix.sales === 59500 + 1760 && afterFix.grossProfit === Math.round(59500 + 1760 - 55000 - 4 * Store.avgCost(chicken.id)), [afterFix.sales, afterFix.grossProfit, extraCost]);
 
 // an item with no cost at all is left out of profit and flagged
 const fish = Store.saveItem({ name_en: 'Fish', name_ur: 'مچھلی', unit: 'kg', rate: 700, cost: null, opening: 20 });

@@ -204,6 +204,16 @@
         <${Kpi} icon="arrow-down-left-circle" tone="green" label=${t('Total receivable')} value=${money(r.receivable)} onClick=${() => nav('reports', { tab: 'recv' })} />
         <${Kpi} icon="arrow-up-right-circle" tone="red" label=${t('Total payable')} value=${money(r.payable)} onClick=${() => nav('reports', { tab: 'pay' })} />
       </div>
+      <div class="kpis">
+        <${Kpi} icon="graph-up-arrow" tone=${r.grossProfit >= 0 ? 'green' : 'red'} label=${t("Today's sales profit")} value=${money(r.grossProfit)}
+          sub=${r.profitPartial ? t('Partial — some items have no cost') : t("Sales minus today's average purchase rate")} onClick=${() => nav('reports')} />
+        <${Kpi} icon="wallet2" tone=${r.grossProfit - r.expTotal >= 0 ? 'green' : 'red'} label=${t('Profit after expenses')} value=${money(r.grossProfit - r.expTotal)}
+          sub=${t('Expenses') + ': ' + money(r.expTotal)} onClick=${() => nav('expenses')} />
+        <${Kpi} icon="truck" tone="teal" label=${t('Bought from vendors today')} value=${money(r.purchases)}
+          sub=${(() => { const kg = r.items.reduce((a, i) => a + (i.recvRated || 0), 0); return kg ? qty(kg) + ' kg · ' + t('avg') + ' ' + money(r.purchases / kg) : t('No purchases today'); })()} onClick=${() => nav('receipts')} />
+        <${Kpi} icon="receipt" tone="brand" label=${t('Sold today')} value=${money(r.sales)}
+          sub=${(() => { const kg = r.items.reduce((a, i) => a + i.sold, 0); return kg ? qty(kg) + ' kg · ' + t('avg') + ' ' + money(r.sales / kg) : t('No sales today'); })()} onClick=${() => nav('sales')} />
+      </div>
       <div class="grid-dash">
         <${Card} title=${t('Stock now')} actions=${html`<${Btn} kind="ghost" size="sm" onClick=${() => nav('stock')}>${t('Open stock')}</${Btn}>`}>
           <div class="mini-stock">${s.items.filter((i) => i.active).map((i) => { const q = Store.stockOf(i.id); return html`<div class=${'ms' + (q < 0 ? ' neg' : q < 20 ? ' low' : '')} onClick=${() => nav('stock-item', { id: i.id })}><span>${nm(i)}</span><b class="num">${qty(q)}</b><small>${t(i.unit)} · ${t('rate')} <span class="num">${money(i.rate)}</span></small></div>`; })}</div>

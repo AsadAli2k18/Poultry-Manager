@@ -351,30 +351,28 @@
     rows.forEach((r) => { if (!r.cancelled) run = r2(run + r.qty); r.balance = run; });
     return { opening: +it.opening || 0, rows };
   }
-  /* Cost of stock: moving weighted average, in date order (the usual method for stock bought at changing rates).
-     Each vendor receipt adds kg at its rate; a sale or correction takes kg out at the average cost of that moment.
-     So a sale's profit uses the purchase rates up to that day, never later ones.
-     Opening stock is valued at the item's own cost rate, or else the first purchase rate.
-     Own-farm stock (no rate) comes in at the item's cost rate if one is set, otherwise at the current average.
-     Returns { at: {lineKey: cost per kg or null}, now: current cost per kg or null }. */
+  /* Cost of stock: the DAY'S average purchase rate, the way the shop tallies on paper.
+     Every sale (and stock correction) on a day is costed at that day's weighted average vendor rate:
+       (kg × rate of all that day's vendor receipts) ÷ (kg of those receipts)
+     e.g. 15,000 kg @ 372 + 10,000 kg @ 370 → 371.20 for every sale that day, whatever order the bills were typed in.
+     A day with no vendor purchase uses the most recent earlier day that had one.
+     Before any purchase: the item's own cost rate if set, otherwise the first purchase day's rate.
+     Own-farm receipts (no rate) do not change the rate.
+     Returns { at: {lineKey: cost per kg or null}, now: today's cost per kg or null, day: {date: {kg, amount, rate}} }. */
   function costFlow(itemId) {
     return memo('flow:' + itemId, () => {
-      const it = item(itemId) || {}; const ev = [];
-      S.receipts.forEach((r) => { if (active(r)) r.lines.forEach((l, i) => { if (l.itemId === itemId) ev.push({ k: 'in', date: r.date, time: r.time, seq: r.seq, qty: +l.qty, rate: +l.rate || 0 }); }); });
-      S.invoices.forEach((r) => { if (active(r)) r.lines.forEach((l, i) => { if (l.itemId === itemId) ev.push({ k: 'out', date: r.date, time: r.time, seq: r.seq, qty: -l.qty, key: r.id + ':' + i }); }); });
-      S.adjustments.forEach((a) => { if (a.itemId === itemId && active(a)) ev.push({ k: 'adj', date: a.date, time: a.time, seq: a.seq, qty: +a.qty, key: a.id }); });
-      ev.sort((a, b) => (sortKey(a) < sortKey(b) ? -1 : sortKey(a) > sortKey(b) ? 1 : (a.k === 'in' ? -1 : 1)));
+      const it = item(itemId) || {};
+      const day = {};
+      S.receipts.forEach((r) => { if (active(r)) r.lines.forEach((l) => { if (l.itemId === itemId && +l.rate > 0) { const d = (day[r.date] = day[r.date] || { kg: 0, amount: 0 }); d.kg += +l.qty; d.amount += l.qty * l.rate; } }); });
+      const days = Object.keys(day).filter((d) => day[d].kg > 0).sort();
+      days.forEach((d) => (day[d].rate = day[d].amount / day[d].kg));
       const fixed = +it.cost > 0 ? +it.cost : null;
-      const firstBuy = (ev.find((e) => e.k === 'in' && e.rate > 0) || {}).rate || null;
-      let q = +it.opening || 0; let avg = fixed != null ? fixed : firstBuy;
+      const before = fixed != null ? fixed : days.length ? day[days[0]].rate : null;
+      const rateOn = (date) => { let r = before; for (const d of days) { if (d > date) break; r = day[d].rate; } return r; };
       const at = {};
-      ev.forEach((e) => {
-        if (e.k !== 'in') { at[e.key] = avg; q += e.qty; return; }
-        const r = e.rate > 0 ? e.rate : fixed != null ? fixed : avg;
-        if (r != null) avg = avg == null || q <= 0 ? r : (q * avg + e.qty * r) / (q + e.qty);
-        q += e.qty;
-      });
-      return { at, now: avg };
+      S.invoices.forEach((r) => { if (active(r)) r.lines.forEach((l, i) => { if (l.itemId === itemId) at[r.id + ':' + i] = rateOn(r.date); }); });
+      S.adjustments.forEach((a) => { if (a.itemId === itemId && active(a)) at[a.id] = rateOn(a.date); });
+      return { at, now: rateOn(today()), day, rateOn };
     });
   }
   const avgCost = (itemId) => costFlow(itemId).now;
@@ -482,13 +480,13 @@
   function inRange(o, from, to) { return o.date >= from && o.date <= to; }
   function summary(from, to) {
     const items = S.items.map((it) => {
-      let recv = 0, recvAmt = 0, sold = 0, soldAmt = 0, cogs = 0, adj = 0, adjLoss = 0, costKnown = true;
+      let recv = 0, recvAmt = 0, recvRated = 0, sold = 0, soldAmt = 0, cogs = 0, adj = 0, adjLoss = 0, costKnown = true;
       const f = costFlow(it.id);
-      S.receipts.forEach((r) => { if (active(r) && inRange(r, from, to)) r.lines.forEach((l) => { if (l.itemId === it.id) { recv += +l.qty; recvAmt += l.qty * l.rate; } }); });
+      S.receipts.forEach((r) => { if (active(r) && inRange(r, from, to)) r.lines.forEach((l) => { if (l.itemId === it.id) { recv += +l.qty; recvAmt += l.qty * l.rate; if (+l.rate > 0) recvRated += +l.qty; } }); });
       S.invoices.forEach((r) => { if (active(r) && inRange(r, from, to)) r.lines.forEach((l, i) => { if (l.itemId === it.id) { sold += +l.qty; soldAmt += l.qty * l.rate; const c = f.at[r.id + ':' + i]; if (c == null) costKnown = false; else cogs += c * l.qty; } }); });
       // corrections: kg lost (mortality, weight loss…) at cost lower profit; kg found raise it
       S.adjustments.forEach((a) => { if (a.itemId === it.id && active(a) && inRange(a, from, to)) { adj += +a.qty; const c = f.at[a.id]; if (c != null) adjLoss -= c * a.qty; } });
-      return { item: it, opening: stockOf(it.id, addDays(from, -1)), recv: r2(recv), recvAmt: round(recvAmt), sold: r2(sold), soldAmt: round(soldAmt), adj: r2(adj), closing: stockOf(it.id, to),
+      return { item: it, opening: stockOf(it.id, addDays(from, -1)), recv: r2(recv), recvAmt: round(recvAmt), recvRated: r2(recvRated), sold: r2(sold), soldAmt: round(soldAmt), adj: r2(adj), closing: stockOf(it.id, to),
         cogs: round(cogs), profit: round(soldAmt - cogs), adjLoss: round(adjLoss), costKnown, cost: f.now };
     });
     const pays = (dir) => S.payments.filter((p) => p.dir === dir && active(p) && inRange(p, from, to));

@@ -289,4 +289,10 @@ window.I18N_UR = {
   'Total received': 'کل وصولی',
   'All parts of this payment are cancelled together.': 'اس ادائیگی کے تمام حصے ایک ساتھ منسوخ ہوں گے۔',
   'For example part cash, part online. Each part keeps its own method and TID, and all print on one slip.': 'مثلاً کچھ نقد، کچھ آن لائن۔ ہر حصے کا اپنا طریقہ اور TID رہتا ہے، اور سب ایک ہی رسید پر پرنٹ ہوتے ہیں۔',
+  "Today's sales profit": 'آج کی فروخت کا منافع', 'Profit after expenses': 'اخراجات کے بعد منافع', 'Profit after expenses and losses': 'اخراجات اور نقصان کے بعد منافع',
+  "Sales minus today's average purchase rate": 'فروخت منفی آج کا اوسط خرید ریٹ', "Sales minus the day's average purchase rate": 'فروخت منفی اس دن کا اوسط خرید ریٹ',
+  'Bought from vendors today': 'آج سپلائرز سے خریدا', 'Bought from vendors': 'سپلائرز سے خریدا', 'Sold today': 'آج فروخت', 'avg': 'اوسط',
+  'No purchases today': 'آج کوئی خریداری نہیں', 'No sales today': 'آج کوئی فروخت نہیں', 'Sales profit': 'فروخت کا منافع',
+  'Bought kg': 'خریدا (کلو)', 'Buy rate': 'خرید ریٹ', 'Sold kg': 'فروخت (کلو)', 'Sale rate': 'فروخت ریٹ',
+  "Cost = that day's average purchase rate from vendors (all receipts of the day). A day with no purchase uses the last day that had one.": 'لاگت = اس دن سپلائرز سے خرید کا اوسط ریٹ (دن کی تمام رسیدیں)۔ جس دن خریداری نہ ہو، پچھلے خریداری والے دن کا ریٹ لگتا ہے۔',
 };
