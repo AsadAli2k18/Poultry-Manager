@@ -487,7 +487,7 @@
       // corrections: kg lost (mortality, weight loss…) at cost lower profit; kg found raise it
       S.adjustments.forEach((a) => { if (a.itemId === it.id && active(a) && inRange(a, from, to)) { adj += +a.qty; const c = f.at[a.id]; if (c != null) adjLoss -= c * a.qty; } });
       return { item: it, opening: stockOf(it.id, addDays(from, -1)), recv: r2(recv), recvAmt: round(recvAmt), recvRated: r2(recvRated), sold: r2(sold), soldAmt: round(soldAmt), adj: r2(adj), closing: stockOf(it.id, to),
-        cogs: round(cogs), profit: round(soldAmt - cogs), adjLoss: round(adjLoss), costKnown, cost: f.now };
+        cogs: round(recvAmt), profit: round(soldAmt - recvAmt), adjLoss: 0, costKnown: true, cost: f.now }; // profit = sales − purchases, no averages
     });
     const pays = (dir) => S.payments.filter((p) => p.dir === dir && active(p) && inRange(p, from, to));
     const byMethod = (list) => { const m = {}; list.forEach((p) => (m[p.method] = (m[p.method] || 0) + p.amount)); return m; };
@@ -498,8 +498,9 @@
     const recov = pays('in').reduce((s, p) => s + p.amount, 0);
     const paidOut = pays('out').reduce((s, p) => s + p.amount, 0);
     const expTotal = exps.reduce((s, e) => s + e.amount, 0);
-    const grossProfit = items.filter((i) => i.costKnown).reduce((s, i) => s + i.profit, 0);
-    const stockLoss = items.reduce((s, i) => s + i.adjLoss, 0);
+    // Sales profit = sales − vendor purchases of the same days, exactly as tallied on paper (no average rates)
+    const grossProfit = sales - purchases;
+    const stockLoss = 0;
     const cashIn = pays('in').filter((p) => method(p.method).cash).reduce((s, p) => s + p.amount, 0);
     const cashOut = pays('out').filter((p) => method(p.method).cash).reduce((s, p) => s + p.amount, 0) + exps.filter((e) => method(e.method).cash).reduce((s, e) => s + e.amount, 0);
     return {
@@ -507,7 +508,7 @@
       recovByMethod: byMethod(pays('in')), paidByMethod: byMethod(pays('out')),
       invoiceCount: S.invoices.filter((r) => active(r) && inRange(r, from, to)).length,
       receiptCount: S.receipts.filter((r) => active(r) && inRange(r, from, to)).length,
-      grossProfit, stockLoss, netProfit: grossProfit - stockLoss - expTotal, profitPartial: items.some((i) => !i.costKnown && i.sold > 0),
+      grossProfit, stockLoss, netProfit: grossProfit - stockLoss - expTotal, profitPartial: false,
       cashIn, cashOut,
       receivable: S.customers.reduce((s, c) => s + balance('customer', c.id, to), 0),
       payable: S.vendors.reduce((s, v) => s + balance('vendor', v.id, to), 0),

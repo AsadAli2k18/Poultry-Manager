@@ -206,13 +206,13 @@
       </div>
       <div class="kpis">
         <${Kpi} icon="graph-up-arrow" tone=${r.grossProfit >= 0 ? 'green' : 'red'} label=${t("Today's sales profit")} value=${money(r.grossProfit)}
-          sub=${r.profitPartial ? t('Partial — some items have no cost') : t("Sales minus today's average purchase rate")} onClick=${() => nav('reports')} />
+          sub=${r.profitPartial ? t('Partial — some items have no cost') : t('Sales minus purchases')} onClick=${() => nav('reports')} />
         <${Kpi} icon="wallet2" tone=${r.grossProfit - r.expTotal >= 0 ? 'green' : 'red'} label=${t('Profit after expenses')} value=${money(r.grossProfit - r.expTotal)}
           sub=${t('Expenses') + ': ' + money(r.expTotal)} onClick=${() => nav('expenses')} />
         <${Kpi} icon="truck" tone="teal" label=${t('Bought from vendors today')} value=${money(r.purchases)}
-          sub=${(() => { const kg = r.items.reduce((a, i) => a + (i.recvRated || 0), 0); return kg ? qty(kg) + ' kg · ' + t('avg') + ' ' + money(r.purchases / kg) : t('No purchases today'); })()} onClick=${() => nav('receipts')} />
+          sub=${(() => { const kg = r.items.reduce((a, i) => a + (i.recvRated || 0), 0); return kg ? qty(kg) + ' kg' : t('No purchases today'); })()} onClick=${() => nav('receipts')} />
         <${Kpi} icon="receipt" tone="brand" label=${t('Sold today')} value=${money(r.sales)}
-          sub=${(() => { const kg = r.items.reduce((a, i) => a + i.sold, 0); return kg ? qty(kg) + ' kg · ' + t('avg') + ' ' + money(r.sales / kg) : t('No sales today'); })()} onClick=${() => nav('sales')} />
+          sub=${(() => { const kg = r.items.reduce((a, i) => a + i.sold, 0); return kg ? qty(kg) + ' kg' : t('No sales today'); })()} onClick=${() => nav('sales')} />
       </div>
       <div class="grid-dash">
         <${Card} title=${t('Stock now')} actions=${html`<${Btn} kind="ghost" size="sm" onClick=${() => nav('stock')}>${t('Open stock')}</${Btn}>`}>

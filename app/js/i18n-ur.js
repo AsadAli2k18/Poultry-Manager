@@ -295,4 +295,6 @@ window.I18N_UR = {
   'No purchases today': 'آج کوئی خریداری نہیں', 'No sales today': 'آج کوئی فروخت نہیں', 'Sales profit': 'فروخت کا منافع',
   'Bought kg': 'خریدا (کلو)', 'Buy rate': 'خرید ریٹ', 'Sold kg': 'فروخت (کلو)', 'Sale rate': 'فروخت ریٹ',
   "Cost = that day's average purchase rate from vendors (all receipts of the day). A day with no purchase uses the last day that had one.": 'لاگت = اس دن سپلائرز سے خرید کا اوسط ریٹ (دن کی تمام رسیدیں)۔ جس دن خریداری نہ ہو، پچھلے خریداری والے دن کا ریٹ لگتا ہے۔',
+  'Sales minus purchases': 'فروخت منفی خریداری', 'Sales profit = sales − purchases from vendors in the same days. Profit after expenses = sales profit − expenses.': 'فروخت کا منافع = فروخت − انہی دنوں میں سپلائرز سے خریداری۔ اخراجات کے بعد منافع = فروخت کا منافع − اخراجات۔',
+  'Losses are not entered as expenses. Profit is sales minus purchases, so dead or lost stock is already counted there.': 'نقصان اخراجات میں درج نہیں ہوتا۔ منافع = فروخت منفی خریداری، اس لیے مرا یا کم ہوا مال اسی میں شامل ہے۔',
 };

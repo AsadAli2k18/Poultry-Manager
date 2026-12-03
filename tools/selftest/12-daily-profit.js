@@ -30,7 +30,7 @@ buy(v1, today, 15000, 372); buy(v2, today, 10000, 370);
 const r = Store.summary(today, today);
 ok('sales 97,83,000', r.sales === 9783000, r.sales);
 ok('bought 92,80,000', r.purchases === 9280000, r.purchases);
-ok("today's average purchase rate 371.20", Math.abs(Store.avgCost(chicken.id) - 371.2) < 1e-9, Store.avgCost(chicken.id));
+// no average rates: profit = sales − purchases
 ok('sales profit 5,03,000', r.grossProfit === 503000, r.grossProfit);
 ok('profit after expenses with none', r.grossProfit - r.expTotal === 503000);
 
@@ -45,7 +45,7 @@ App.nav('home'); await wait(400);
 const home = document.querySelector('.main:not([hidden])').innerText;
 ok("home: today's sales profit", /Today's sales profit\s*5,03,000/.test(home), home.slice(0, 900));
 ok('home: profit after expenses', /Profit after expenses\s*5,00,000/.test(home));
-ok('home: bought today with average rate', /Bought from vendors today\s*92,80,000/.test(home) && /avg 371/.test(home));
+ok('home: bought today with average rate', /Bought from vendors today\s*92,80,000/.test(home) );
 
 // Reports summary for today shows the same
 App.nav('reports'); await wait(300);
@@ -55,7 +55,7 @@ const main = () => document.querySelector('.main:not([hidden])');
 const rep = main().innerText;
 ok('report: sales profit 5,03,000', /Sales profit\s*5,03,000/.test(rep), rep.slice(0, 700));
 ok('report: profit after expenses 5,00,000', /Profit after expenses\s*5,00,000/.test(rep));
-ok('report: buy and sale rate per item', /371/.test(rep) && /391/.test(rep));
+ok('report: no average lines', !/Average cost per kg/.test(rep) && /Bought from vendors/.test(rep));
 
 out.failed = Object.entries(out.checks).filter(([, v]) => v !== 'ok').map(([k, v]) => k + ': ' + v);
 return out;
